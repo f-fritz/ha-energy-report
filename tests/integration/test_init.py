@@ -1,0 +1,205 @@
+"""Tests for the Energy Report integration."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from homeassistant.components import persistent_notification
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_capture_events, async_fire_time_changed
+
+from custom_components.ha_energy_report.const import CONF_ADMIN_ONLY, DOMAIN, EVENT_REPORT_GENERATED
+
+PANELS = "frontend_panels"  # homeassistant.components.frontend.DATA_PANELS
+
+
+@pytest.fixture(autouse=True)
+def no_pdf(monkeypatch):
+    """Keep the tests independent of whether WeasyPrint's libraries are installed."""
+    monkeypatch.setattr(
+        "custom_components.ha_energy_report.generator.pdf_support_error", lambda: "disabled in tests"
+    )
+
+
+async def test_generate_action_defaults_to_previous_month(hass: HomeAssistant, setup_integration, freezer):
+    freezer.move_to(datetime(2026, 10, 4, 12, tzinfo=dt_util.get_default_time_zone()))
+    events = async_capture_events(hass, EVENT_REPORT_GENERATED)
+
+    response = await hass.services.async_call(DOMAIN, "generate", {}, blocking=True, return_response=True)
+
+    assert response["period_start"] == "2026-09-01"
+    assert response["period_end"] == "2026-09-30"
+    assert response["pdf_path"] is None
+    assert response["report_id"] == "2026-09"
+    assert response["url"] == "/ha-energy-report?report=2026-09"
+    html = Path(response["html_path"]).read_text()
+    assert "Our Home" in html
+    assert "300.0" in html  # grid: 30 days x 10 kWh
+    assert "€90.00" in html  # grid cost via the energy integration's cost sensor
+    assert "(€0.80/m³)" in html  # gas cost statistic
+    # Water has no cost configured, so no cost line rather than €0.00.
+    assert "€0.00" not in html
+    assert "3,000" in html  # water: 3 meters, 30 days x 0.1 m³ together, shown in L
+    # Each water meter is listed with its own total.
+    assert '<span class="card-source-name">House</span><span>1,500 L</span>' in html
+    assert '<span class="card-source-name">Garden</span><span>900 L</span>' in html
+    assert '<span class="card-source-name">sensor.water_basement</span><span>600 L</span>' in html
+    # A single grid meter isn't listed separately.
+    assert html.count('class="card-sources"') == 1
+    assert len(events) == 1 and events[0].data["trigger"] == "action"
+    # Manual runs only notify when asked to.
+    assert not persistent_notification._async_get_or_create_notifications(hass)
+
+
+async def test_generate_action_custom_period(hass: HomeAssistant, setup_integration):
+    response = await hass.services.async_call(
+        DOMAIN,
+        "generate",
+        {"start_date": "2026-09-07", "end_date": "2026-09-13", "notify": True},
+        blocking=True,
+        return_response=True,
+    )
+    assert Path(response["html_path"]).name == "energy_report_2026-09-07_2026-09-13.html"
+    assert "70.0" in Path(response["html_path"]).read_text()  # grid: 7 x 10 kWh
+    notifications = persistent_notification._async_get_or_create_notifications(hass)
+    (notification,) = notifications.values()
+    assert notification["title"] == "Energy report: 2026-09-07 – 2026-09-13"
+
+
+async def test_generate_action_rejects_reversed_period(hass: HomeAssistant, setup_integration):
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            DOMAIN, "generate", {"start_date": "2026-09-13", "end_date": "2026-09-07"}, blocking=True
+        )
+
+
+async def test_monthly_schedule_generates_and_notifies(hass: HomeAssistant, setup_integration, freezer):
+    tz = dt_util.get_default_time_zone()
+    events = async_capture_events(hass, EVENT_REPORT_GENERATED)
+    # Re-arm the daily timer from a point in time before the runs below.
+    freezer.move_to(datetime(2026, 9, 30, 6, 0, 0, tzinfo=tz))
+    await hass.config_entries.async_reload(setup_integration.entry_id)
+    await hass.async_block_till_done()
+
+    # Not the 1st: nothing happens.
+    freezer.move_to(datetime(2026, 9, 30, 7, 0, 0, tzinfo=tz))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert not events
+
+    freezer.move_to(datetime(2026, 10, 1, 7, 0, 0, tzinfo=tz))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert len(events) == 1
+    assert events[0].data["trigger"] == "schedule"
+    assert events[0].data["period_start"] == "2026-09-01"
+    assert Path(hass.config.path("energy_reports", "energy_report_2026-09.html")).exists()
+
+    (notification,) = persistent_notification._async_get_or_create_notifications(hass).values()
+    assert notification["title"] == "Energy report: September 2026"
+    assert "Grid 300.0 kWh (90.00 EUR)" in notification["message"]
+    assert "[Open report](/ha-energy-report?report=2026-09)" in notification["message"]
+
+
+async def _generate(hass: HomeAssistant, start: str, end: str) -> dict:
+    return await hass.services.async_call(
+        DOMAIN, "generate", {"start_date": start, "end_date": end}, blocking=True, return_response=True
+    )
+
+
+async def test_api_requires_login(hass: HomeAssistant, setup_integration, hass_client_no_auth):
+    await _generate(hass, "2026-09-01", "2026-09-30")
+    client = await hass_client_no_auth()
+    assert (await client.get("/api/ha_energy_report/reports")).status == 401
+    assert (await client.get("/api/ha_energy_report/reports/2026-09.html")).status == 401
+
+
+async def test_api_lists_and_serves_reports(hass: HomeAssistant, setup_integration, hass_client):
+    await _generate(hass, "2026-09-01", "2026-09-30")
+    await _generate(hass, "2026-09-07", "2026-09-13")
+    client = await hass_client()
+
+    listing = await (await client.get("/api/ha_energy_report/reports")).json()
+    assert [(r["id"], r["period_start"], r["period_end"], r["pdf"]) for r in listing] == [
+        ("2026-09-07_2026-09-13", "2026-09-07", "2026-09-13", False),
+        ("2026-09", "2026-09-01", "2026-09-30", False),
+    ]
+
+    response = await client.get("/api/ha_energy_report/reports/2026-09.html")
+    assert response.status == 200
+    assert response.headers["Content-Type"].startswith("text/html")
+    assert response.headers["Cache-Control"] == "no-store"
+    assert "Our Home" in await response.text()
+
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "2026-08.html",  # not generated
+        "2026-09.pdf",  # PDF disabled in tests
+        "2026-09.txt",
+        "energy_report_2026-09.html",
+        "..%2Fenergy_reports%2Fenergy_report_2026-09.html",
+        "2026-09.html%00",
+    ],
+)
+async def test_api_rejects_unknown_files(hass: HomeAssistant, setup_integration, hass_client, filename):
+    await _generate(hass, "2026-09-01", "2026-09-30")
+    client = await hass_client()
+    # 400: HA's security filter already rejects some of these before the view.
+    assert (await client.get(f"/api/ha_energy_report/reports/{filename}")).status in (400, 404)
+
+
+async def test_admin_only(
+    hass: HomeAssistant, setup_integration, hass_client, hass_read_only_access_token
+):
+    await _generate(hass, "2026-09-01", "2026-09-30")
+    read_only = await hass_client(hass_read_only_access_token)
+    admin = await hass_client()
+    assert (await read_only.get("/api/ha_energy_report/reports/2026-09.html")).status == 200
+    assert hass.data[PANELS]["ha-energy-report"].require_admin is False
+
+    hass.config_entries.async_update_entry(setup_integration, options={**setup_integration.options, CONF_ADMIN_ONLY: True})
+    await hass.async_block_till_done()
+
+    assert (await read_only.get("/api/ha_energy_report/reports")).status == 401
+    assert (await read_only.get("/api/ha_energy_report/reports/2026-09.html")).status == 401
+    assert (await admin.get("/api/ha_energy_report/reports/2026-09.html")).status == 200
+    assert hass.data[PANELS]["ha-energy-report"].require_admin is True
+
+
+async def test_panel_registered_and_api_gone_after_unload(hass: HomeAssistant, setup_integration, hass_client):
+    await _generate(hass, "2026-09-01", "2026-09-30")
+    assert "ha-energy-report" in hass.data[PANELS]
+    client = await hass_client()
+    assert (await client.get("/ha_energy_report_static/panel.js")).status == 200
+
+    assert await hass.config_entries.async_unload(setup_integration.entry_id)
+    assert "ha-energy-report" not in hass.data[PANELS]
+    assert (await client.get("/api/ha_energy_report/reports/2026-09.html")).status == 404
+
+
+async def test_button_generates_previous_month(hass: HomeAssistant, setup_integration, freezer):
+    freezer.move_to(datetime(2026, 10, 4, 12, tzinfo=dt_util.get_default_time_zone()))
+    events = async_capture_events(hass, EVENT_REPORT_GENERATED)
+    (state,) = hass.states.async_all("button")
+    await hass.services.async_call("button", "press", {"entity_id": state.entity_id}, blocking=True)
+    await hass.async_block_till_done()
+    assert events[0].data["period_start"] == "2026-09-01"
+    assert events[0].data["trigger"] == "button"
+    # Feedback for whoever pressed it, independent of the notify options.
+    notification = persistent_notification._async_get_or_create_notifications(hass)["ha_energy_report_button"]
+    assert notification["title"] == "Energy report generated"
+    assert "[Open report](/ha-energy-report?report=2026-09)" in notification["message"]
+
+
+async def test_unload(hass: HomeAssistant, setup_integration):
+    assert await hass.config_entries.async_unload(setup_integration.entry_id)
+    assert setup_integration.state is ConfigEntryState.NOT_LOADED

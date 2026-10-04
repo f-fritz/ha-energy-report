@@ -1,0 +1,380 @@
+// Sidebar panel for the Energy Report integration.
+//
+// Lists the generated reports, shows one, and generates new ones for a chosen
+// month. Files are fetched through the authenticated API (hass.fetchWithAuth),
+// so nothing is reachable without logging in to Home Assistant.
+// Deep link: /ha-energy-report?report=2026-09
+//
+// Plain web component, no build step. Home Assistant sets the `hass`,
+// `narrow`, `route` and `panel` properties.
+
+const DOMAIN = "ha_energy_report";
+const API = `${DOMAIN}/reports`; // relative to /api/
+const YEARS_BACK = 5;
+
+class EnergyReportPanel extends HTMLElement {
+  constructor() {
+    super();
+    this._reports = null;
+    this._selected = null;
+    this._pdfUrl = null;
+    this.attachShadow({ mode: "open" }).innerHTML = `
+      <style>
+        :host {
+          /* Size to the viewport ourselves instead of relying on the parent's
+             height, which differs between frontend versions and the app. */
+          display: flex;
+          flex-direction: column;
+          height: 100vh;
+          height: 100dvh;
+          background: var(--primary-background-color);
+          color: var(--primary-text-color);
+          font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, sans-serif));
+        }
+        header, .toolbar {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+          flex: none;
+        }
+        header {
+          min-height: var(--header-height, 56px);
+          padding: 0 12px 0 4px;
+          background: var(--app-header-background-color, var(--primary-color));
+          color: var(--app-header-text-color, #fff);
+          border-bottom: var(--app-header-border-bottom, none);
+        }
+        .toolbar {
+          padding: 8px 12px;
+          background: var(--card-background-color, #fff);
+          border-bottom: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+          font-size: 14px;
+        }
+        h1 {
+          margin: 0 8px;
+          font-size: 20px;
+          font-weight: 400;
+          flex: 1;
+          white-space: nowrap;
+        }
+        select, button {
+          font: inherit;
+          font-size: 14px;
+          height: 36px;
+          border-radius: 6px;
+          border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.2));
+          background: var(--card-background-color, #fff);
+          color: var(--primary-text-color);
+          padding: 0 10px;
+        }
+        button { cursor: pointer; }
+        button:disabled { cursor: default; opacity: 0.5; }
+        button.primary {
+          background: var(--primary-color);
+          border-color: var(--primary-color);
+          color: var(--text-primary-color, #fff);
+        }
+        [hidden] { display: none !important; }
+        .status { color: var(--secondary-text-color); }
+        .status.error { color: var(--error-color, #db4437); }
+        main { flex: 1; min-height: 0; overflow: auto; }
+        iframe { display: block; width: 100%; border: 0; background: #f9f9f7; }
+        .message {
+          margin: 48px auto;
+          max-width: 520px;
+          padding: 0 16px;
+          text-align: center;
+          color: var(--secondary-text-color);
+          line-height: 1.5;
+        }
+      </style>
+      <header>
+        <ha-menu-button></ha-menu-button>
+        <h1>Energy Reports</h1>
+        <select id="picker" hidden aria-label="Report"></select>
+        <button id="print" hidden>Print</button>
+        <button id="pdf" hidden>Download PDF</button>
+      </header>
+      <div class="toolbar" id="toolbar" hidden>
+        <label for="month">New report:</label>
+        <select id="month" aria-label="Month"></select>
+        <select id="year" aria-label="Year"></select>
+        <button id="generate" class="primary">Generate</button>
+        <span id="status" class="status" role="status"></span>
+      </div>
+      <main id="main"><p class="message">Loading…</p></main>
+    `;
+    const $ = (id) => this.shadowRoot.getElementById(id);
+    this._picker = $("picker");
+    this._printButton = $("print");
+    this._pdfButton = $("pdf");
+    this._toolbar = $("toolbar");
+    this._monthSelect = $("month");
+    this._yearSelect = $("year");
+    this._generateButton = $("generate");
+    this._status = $("status");
+    this._main = $("main");
+    this._picker.addEventListener("change", () => this._select(this._picker.value, true));
+    this._printButton.addEventListener("click", () => this._print());
+    this._pdfButton.addEventListener("click", () => this._downloadPdf());
+    this._monthSelect.addEventListener("change", () => this._updateGenerateButton());
+    this._yearSelect.addEventListener("change", () => this._updateGenerateButton());
+    this._generateButton.addEventListener("click", () => this._generate());
+    // Re-fit the report frame when the available width changes (reflow).
+    this._resizeObserver = new ResizeObserver(() => this._fitFrame());
+    this._resizeObserver.observe(this._main);
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    this._updateMenuButton();
+    if (first) {
+      this._setUpMonthPicker();
+      this._load();
+    }
+  }
+
+  set narrow(narrow) {
+    this._narrow = narrow;
+    this._updateMenuButton();
+  }
+
+  set route(_route) {
+    // Opening another report link while the panel is already shown.
+    const requested = this._requestedReport();
+    if (this._reports && requested && requested !== this._selected) this._select(requested, false);
+  }
+
+  disconnectedCallback() {
+    this._revokePdf();
+  }
+
+  _updateMenuButton() {
+    const button = this.shadowRoot.querySelector("ha-menu-button");
+    if (!button) return;
+    button.hass = this._hass;
+    button.narrow = this._narrow;
+  }
+
+  _requestedReport() {
+    return new URLSearchParams(window.location.search).get("report");
+  }
+
+  _lang() {
+    return this._hass.locale?.language || this._hass.language;
+  }
+
+  // Today's date (YYYY-MM-DD) in Home Assistant's time zone, not the browser's.
+  _today() {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: this._hass.config?.time_zone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  }
+
+  // ---------- generating ----------
+
+  _setUpMonthPicker() {
+    const [year, month] = this._today().split("-").map(Number);
+    const monthName = (m) =>
+      new Date(Date.UTC(2000, m - 1, 1)).toLocaleDateString(this._lang(), { month: "long", timeZone: "UTC" });
+    this._monthSelect.replaceChildren(
+      ...Array.from({ length: 12 }, (_, i) => new Option(monthName(i + 1), String(i + 1))),
+    );
+    this._yearSelect.replaceChildren(
+      ...Array.from({ length: YEARS_BACK + 1 }, (_, i) => new Option(String(year - i), String(year - i))),
+    );
+    // Default: the previous (complete) month.
+    const previous = month === 1 ? { y: year - 1, m: 12 } : { y: year, m: month - 1 };
+    if (previous.y < year - YEARS_BACK) previous.y = year - YEARS_BACK;
+    this._yearSelect.value = String(previous.y);
+    this._monthSelect.value = String(previous.m);
+    this._updateGenerateButton();
+  }
+
+  _chosenPeriod() {
+    const year = Number(this._yearSelect.value);
+    const month = Number(this._monthSelect.value);
+    const pad = (n) => String(n).padStart(2, "0");
+    const start = `${year}-${pad(month)}-01`;
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const today = this._today();
+    let end = `${year}-${pad(month)}-${pad(lastDay)}`;
+    if (start > today) return null; // future month
+    if (end > today) end = today; // current month: up to today
+    return { start, end, partial: end !== `${year}-${pad(month)}-${pad(lastDay)}` };
+  }
+
+  _updateGenerateButton() {
+    const period = this._chosenPeriod();
+    this._generateButton.disabled = !period || this._generating;
+    this._generateButton.textContent = period?.partial ? "Generate (month so far)" : "Generate";
+  }
+
+  async _generate() {
+    const period = this._chosenPeriod();
+    if (!period) return;
+    this._generating = true;
+    this._updateGenerateButton();
+    this._setStatus("Generating…");
+    try {
+      const result = await this._hass.callWS({
+        type: "call_service",
+        domain: DOMAIN,
+        service: "generate",
+        service_data: { start_date: period.start, end_date: period.end },
+        return_response: true,
+      });
+      const id = result.response.report_id;
+      await this._load(id);
+      const report = this._reports?.find((r) => r.id === id);
+      this._setStatus(`Generated: ${report ? this._label(report) : id}`);
+    } catch (err) {
+      this._setStatus(`Generating failed: ${err?.message || err?.code || err}`, true);
+    } finally {
+      this._generating = false;
+      this._updateGenerateButton();
+    }
+  }
+
+  _setStatus(text, error = false) {
+    this._status.textContent = text;
+    this._status.classList.toggle("error", error);
+  }
+
+  // ---------- listing and showing ----------
+
+  async _load(selectId = null) {
+    try {
+      this._reports = await this._hass.callApi("GET", API);
+    } catch (err) {
+      this._toolbar.hidden = true;
+      this._showMessage(
+        err && err.status_code === 401
+          ? "Only administrators can view energy reports."
+          : `Couldn't load the reports (${(err && (err.body?.message || err.error || err.status_code)) || err}).`,
+      );
+      return;
+    }
+    this._toolbar.hidden = false;
+    if (!this._reports.length) {
+      this._picker.hidden = true;
+      this._showMessage("No reports yet. Pick a month above and press Generate.");
+      return;
+    }
+    this._picker.replaceChildren(...this._reports.map((report) => new Option(this._label(report), report.id)));
+    this._picker.hidden = false;
+    const requested = selectId || this._requestedReport();
+    const initial = this._reports.some((r) => r.id === requested) ? requested : this._reports[0].id;
+    await this._select(initial, requested !== initial || selectId !== null);
+  }
+
+  _label(report) {
+    const date = (iso) => new Date(`${iso}T00:00:00Z`);
+    if (!report.id.includes("_")) {
+      return date(report.period_start).toLocaleDateString(this._lang(), {
+        year: "numeric",
+        month: "long",
+        timeZone: "UTC",
+      });
+    }
+    const fmt = (iso) => date(iso).toLocaleDateString(this._lang(), { dateStyle: "medium", timeZone: "UTC" });
+    return `${fmt(report.period_start)} – ${fmt(report.period_end)}`;
+  }
+
+  async _select(id, updateUrl) {
+    const report = this._reports.find((r) => r.id === id);
+    if (!report) return;
+    this._selected = id;
+    this._picker.value = id;
+    if (updateUrl) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("report", id);
+      history.replaceState(history.state, "", url);
+    }
+    this._revokePdf();
+    this._printButton.hidden = true;
+    this._pdfButton.hidden = !report.pdf;
+    this._showMessage("Loading…");
+
+    let html;
+    try {
+      const response = await this._hass.fetchWithAuth(`/api/${API}/${encodeURIComponent(id)}.html`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      html = await response.text();
+    } catch (err) {
+      if (this._selected === id) this._showMessage(`Couldn't load the report (${err.message}).`);
+      return;
+    }
+    if (this._selected !== id) return; // another report was picked meanwhile
+
+    const frame = document.createElement("iframe");
+    frame.title = this._label(report);
+    // No allow-scripts: the report is static HTML and must never run code
+    // with this page's (logged-in) origin. allow-same-origin lets this panel
+    // size the frame and call print() on it; allow-modals lets the print
+    // dialog open.
+    frame.setAttribute("sandbox", "allow-same-origin allow-modals");
+    frame.addEventListener("load", () => this._fitFrame());
+    frame.srcdoc = html;
+    this._main.replaceChildren(frame);
+    this._frame = frame;
+    this._printButton.hidden = false;
+  }
+
+  // Make the frame as tall as the report, so the panel has a single scrollbar.
+  _fitFrame() {
+    const frame = this._frame;
+    const doc = frame?.contentDocument;
+    if (!doc?.body) return;
+    // The report stretches to its viewport height (for the A4 PDF layout);
+    // measure its natural height instead.
+    doc.documentElement.style.height = "auto";
+    doc.body.style.height = "auto";
+    const page = doc.querySelector(".page");
+    if (page) page.style.minHeight = "0";
+    const contentHeight = Math.ceil(doc.body.getBoundingClientRect().height);
+    frame.style.height = `${Math.max(contentHeight, this._main.clientHeight)}px`;
+  }
+
+  _print() {
+    this._frame?.contentWindow?.print();
+  }
+
+  async _downloadPdf() {
+    const id = this._selected;
+    try {
+      if (!this._pdfUrl) {
+        const response = await this._hass.fetchWithAuth(`/api/${API}/${encodeURIComponent(id)}.pdf`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        this._pdfUrl = URL.createObjectURL(await response.blob());
+      }
+    } catch (err) {
+      alert(`Couldn't download the PDF (${err.message}).`);
+      return;
+    }
+    const link = document.createElement("a");
+    link.href = this._pdfUrl;
+    link.download = `energy_report_${id}.pdf`;
+    link.click();
+  }
+
+  _revokePdf() {
+    if (this._pdfUrl) URL.revokeObjectURL(this._pdfUrl);
+    this._pdfUrl = null;
+  }
+
+  _showMessage(text) {
+    const message = document.createElement("p");
+    message.className = "message";
+    message.textContent = text;
+    this._main.replaceChildren(message);
+    this._frame = null;
+  }
+}
+
+customElements.define("ha-energy-report-panel", EnergyReportPanel);

@@ -1,0 +1,71 @@
+{
+  "config": {
+    "abort": {
+      "single_instance_allowed": "Energy Report is already set up."
+    },
+    "step": {
+      "user": {
+        "title": "Energy Report",
+        "description": "Generates a report from your energy dashboard on the 1st of every month, covering the previous month. Reports appear on the new Energy Reports page in the sidebar.",
+        "data": {
+          "title": "Report title",
+          "schedule_time": "Time of the monthly report",
+          "notify_services": "Notify when the monthly report is ready",
+          "admin_only": "Only administrators can view reports"
+        },
+        "data_description": {
+          "title": "Shown in the report header.",
+          "schedule_time": "When to generate the report on the 1st of each month.",
+          "notify_services": "Notify actions to send a summary and a link to the report, e.g. mobile_app_your_phone or persistent_notification. Opening the link requires logging in to Home Assistant. Leave empty for no notification.",
+          "admin_only": "Hides the Energy Reports page from non-admin users and blocks their access to the report files."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Energy Report options",
+        "data": {
+          "title": "Report title",
+          "schedule_time": "Time of the monthly report",
+          "notify_services": "Notify when the monthly report is ready",
+          "admin_only": "Only administrators can view reports"
+        },
+        "data_description": {
+          "title": "Shown in the report header.",
+          "schedule_time": "When to generate the report on the 1st of each month.",
+          "notify_services": "Notify actions to send a summary and a link to the report, e.g. mobile_app_your_phone or persistent_notification. Opening the link requires logging in to Home Assistant. Leave empty for no notification.",
+          "admin_only": "Hides the Energy Reports page from non-admin users and blocks their access to the report files."
+        }
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "generate_last_month": {
+        "name": "Generate last month's report"
+      }
+    }
+  },
+  "services": {
+    "generate": {
+      "name": "Generate report",
+      "description": "Generates an energy report now. Without dates it covers the previous calendar month.",
+      "fields": {
+        "start_date": {
+          "name": "Start date",
+          "description": "First day of the report (inclusive). Requires an end date."
+        },
+        "end_date": {
+          "name": "End date",
+          "description": "Last day of the report (inclusive). Requires a start date."
+        },
+        "notify": {
+          "name": "Notify",
+          "description": "Also send the notification configured for the monthly report."
+        }
+      }
+    }
+  }
+}

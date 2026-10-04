@@ -1,0 +1,14 @@
+{
+  "entity": {
+    "button": {
+      "generate_last_month": {
+        "default": "mdi:file-chart"
+      }
+    }
+  },
+  "services": {
+    "generate": {
+      "service": "mdi:file-chart"
+    }
+  }
+}

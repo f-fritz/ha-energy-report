@@ -1,0 +1,269 @@
+@page {
+  size: A4;
+  margin: 0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #f9f9f7;
+}
+
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #0b0b0b;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 18mm 16mm;
+}
+
+/* ---------- header ---------- */
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  border-bottom: 1px solid rgba(11, 11, 11, 0.1);
+  padding-bottom: 14px;
+  margin-bottom: 28px;
+}
+
+.page-header h1 {
+  font-size: 26px;
+  font-weight: 700;
+  margin: 0 0 4px;
+}
+
+.period {
+  margin: 0;
+  font-size: 14px;
+  color: #52514e;
+}
+
+.generated {
+  margin: 0;
+  font-size: 10px;
+  color: #898781;
+}
+
+/* ---------- card grid ---------- */
+
+.card-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.card {
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 20px 22px;
+  box-shadow: 0 1px 3px rgba(11, 11, 11, 0.08);
+  border: 1px solid rgba(11, 11, 11, 0.06);
+}
+
+.card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.card-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+}
+
+.card-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.card-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #52514e;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.card-figure {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.card-value {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.card-unit {
+  font-size: 15px;
+  color: #898781;
+  font-weight: 500;
+}
+
+.card-subline {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+
+.card-cost {
+  font-weight: 600;
+  color: #0b0b0b;
+}
+
+.card-price-ref {
+  font-size: 11px;
+  font-weight: 400;
+  color: #898781;
+  margin-left: 2px;
+}
+
+.card-avg {
+  color: #898781;
+}
+
+.card-stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  color: #52514e;
+  margin-bottom: 14px;
+}
+
+.card-stat-value {
+  font-weight: 700;
+  font-size: 14px;
+  color: #0b0b0b;
+}
+
+.card-footnote {
+  margin: 10px 0 0;
+  font-size: 10.5px;
+  color: #898781;
+}
+
+/* individual meters when a category has several (e.g. three water meters) */
+.card-sources {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid rgba(11, 11, 11, 0.06);
+  font-size: 10.5px;
+  color: #5f5d58;
+}
+
+.card-sources li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  line-height: 1.6;
+}
+
+.card-source-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.card-sources li span:last-child {
+  flex: none;
+}
+
+/* category accents */
+.card--grid .card-icon  { background: #2a78d6; }
+.card--solar .card-icon { background: #eda100; }
+.card--water .card-icon { background: #1baf7a; }
+.card--gas .card-icon   { background: #e34948; }
+
+/* ---------- sparkline ---------- */
+
+.sparkline {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  height: 44px;
+  border-top: 1px solid rgba(11, 11, 11, 0.06);
+  padding-top: 8px;
+}
+
+.spark-bar-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+}
+
+.spark-bar {
+  width: 100%;
+  max-width: 16px;
+  border-radius: 3px 3px 0 0;
+}
+
+.card--grid .spark-bar  { background: #2a78d6; }
+.card--solar .spark-bar { background: #eda100; }
+.card--water .spark-bar { background: #1baf7a; }
+.card--gas .spark-bar   { background: #e34948; }
+
+.spark-bar--partial {
+  opacity: 0.4;
+}
+
+.spark-label {
+  font-size: 8px;
+  color: #898781;
+}
+
+/* ---------- footer ---------- */
+
+.page-footer {
+  margin-top: auto;
+  padding-top: 20px;
+  text-align: center;
+}
+
+.page-footer p {
+  margin: 0;
+  font-size: 9px;
+  color: #898781;
+}
+
+/* ---------- narrow screens (HA panel on a phone; never applies to print/PDF) ---------- */
+
+@media screen and (max-width: 640px) {
+  .page {
+    padding: 20px 16px;
+  }
+
+  .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .card-grid {
+    grid-template-columns: 1fr;
+  }
+}

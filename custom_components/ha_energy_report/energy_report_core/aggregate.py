@@ -1,0 +1,176 @@
+"""Turn tidy daily readings into the CategorySummary cards for the overview page."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from itertools import groupby
+
+from .models import CategorySummary, DailyData, ReportData, SourceTotal, WeekBucket
+
+CURRENCY = "EUR"
+
+
+@dataclass(frozen=True)
+class CategoryConfig:
+    key: str
+    label: str
+    consumption_type: str
+    cost_type: str | None
+    unit: str
+    unit_factor: float = 1.0  # multiply raw values by this to get `unit`
+    decimals: int = 1
+    # Price-per-unit reference is quoted per `price_unit` (defaults to `unit`),
+    # converting from `unit` via `price_unit_divisor` (e.g. water is displayed
+    # in L but priced per m³ — a €/L figure would round away to nothing).
+    price_unit: str = ""
+    price_unit_divisor: float = 1.0
+
+
+CATEGORY_CONFIGS: list[CategoryConfig] = [
+    CategoryConfig("grid", "Grid", "grid_consumption", "grid_consumption_cost", "kWh"),
+    CategoryConfig("solar", "Solar", "solar_production", None, "kWh"),
+    CategoryConfig(
+        "water", "Water", "water_consumption", "water_consumption_cost", "L",
+        decimals=0, price_unit="m³", price_unit_divisor=1000.0,
+    ),
+    CategoryConfig("gas", "Gas", "gas_consumption", "gas_consumption_cost", "m³"),
+]
+
+
+def _week_buckets(series: dict[date, float], period_start: date, period_end: date) -> list[WeekBucket]:
+    buckets: list[WeekBucket] = []
+    for _week, group in groupby(sorted(series), key=lambda d: d.isocalendar()[:2]):
+        days = list(group)
+        start, end = days[0], days[-1]
+        # A week is "partial" (clipped by the report period) if it doesn't
+        # span the full Mon-Sun and that's because the period boundary cut it off.
+        monday = start - timedelta(days=start.weekday())
+        sunday = monday + timedelta(days=6)
+        is_partial = monday < period_start or sunday > period_end
+        label = f"{start.strftime('%b %-d')}–{end.strftime('%-d')}" if start.month == end.month else f"{start.strftime('%b %-d')}–{end.strftime('%b %-d')}"
+        buckets.append(WeekBucket(label=label, total=sum(series[d] for d in days), is_partial=is_partial))
+    return buckets
+
+
+def _total(daily: DailyData, type_name: str) -> float:
+    return sum(daily.get(type_name, {}).values())
+
+
+def build_categories(
+    daily: DailyData,
+    period_start: date,
+    period_end: date,
+    *,
+    currency: str = CURRENCY,
+    unit_overrides: dict[str, str] | None = None,
+    source_totals: dict[str, list[tuple[str, float]]] | None = None,
+) -> list[CategorySummary]:
+    """`unit_overrides` maps a category key to the unit its data is actually in
+    (e.g. {"gas": "kWh"} for an energy-metered gas source). `source_totals`
+    maps a consumption type to its individual meters' (name, total)."""
+    num_days = (period_end - period_start).days + 1
+    summaries: list[CategorySummary] = []
+
+    for cfg in CATEGORY_CONFIGS:
+        unit = (unit_overrides or {}).get(cfg.key, cfg.unit)
+        series = {d: v * cfg.unit_factor for d, v in daily.get(cfg.consumption_type, {}).items()}
+        total_consumption = sum(series.values())
+
+        total_cost = None
+        if cfg.cost_type and cfg.cost_type in daily:
+            total_cost = _total(daily, cfg.cost_type)
+
+        weeks = _week_buckets(series, period_start, period_end)
+        weekly_average = total_consumption / (num_days / 7) if num_days else 0.0
+
+        price_per_unit = None
+        if total_cost is not None and total_consumption:
+            divisor = cfg.price_unit_divisor if unit == cfg.unit else 1.0
+            consumption_in_price_unit = total_consumption / divisor
+            if consumption_in_price_unit:
+                price_per_unit = total_cost / consumption_in_price_unit
+
+        extra: dict[str, float] = {}
+        if cfg.key == "solar":
+            self_consumed = _total(daily, "calculated_consumed_solar")
+            to_grid = _total(daily, "calculated_solar_to_grid")
+            to_battery = _total(daily, "calculated_solar_to_battery")
+            if total_consumption:
+                extra["self_consumed"] = self_consumed
+                extra["to_grid"] = to_grid
+                extra["to_battery"] = to_battery
+                extra["self_consumption_pct"] = 100.0 * (self_consumed + to_battery) / total_consumption
+
+            # Self-sufficiency / autarky: share of *total household* consumption
+            # (not just solar production) that didn't have to come from the grid.
+            grid_consumed = _total(daily, "calculated_consumed_grid")
+            household_total = _total(daily, "calculated_total_consumption")
+            if household_total:
+                extra["self_sufficiency_pct"] = 100.0 * (1 - grid_consumed / household_total)
+        elif cfg.key == "grid":
+            exported = _total(daily, "grid_return")
+            extra["exported"] = exported
+
+        summaries.append(
+            CategorySummary(
+                key=cfg.key,
+                label=cfg.label,
+                unit=unit,
+                total_consumption=total_consumption,
+                total_cost=total_cost,
+                currency=currency,
+                decimals=cfg.decimals,
+                price_per_unit=price_per_unit,
+                price_unit=cfg.price_unit if unit == cfg.unit and cfg.price_unit else unit,
+                weekly_average=weekly_average,
+                weeks=weeks,
+                extra=extra,
+                sources=[
+                    SourceTotal(name, total * cfg.unit_factor)
+                    for name, total in (source_totals or {}).get(cfg.consumption_type, [])
+                ],
+            )
+        )
+
+    return summaries
+
+
+def build_report(
+    daily: DailyData,
+    title: str,
+    period_start: date | None = None,
+    period_end: date | None = None,
+    *,
+    currency: str = CURRENCY,
+    unit_overrides: dict[str, str] | None = None,
+    source_totals: dict[str, list[tuple[str, float]]] | None = None,
+    generated_at: datetime | None = None,
+) -> ReportData:
+    """Build the report for `period_start`..`period_end` (inclusive).
+
+    Without an explicit period, it spans the days present in `daily`.
+    """
+    all_days = [d for series in daily.values() for d in series]
+    if not all_days and (period_start is None or period_end is None):
+        raise ValueError("No data to report on")
+    period_start = period_start or min(all_days)
+    period_end = period_end or max(all_days)
+    in_period = {
+        key: {d: v for d, v in series.items() if period_start <= d <= period_end}
+        for key, series in daily.items()
+    }
+    return ReportData(
+        title=title,
+        period_start=period_start,
+        period_end=period_end,
+        generated_at=generated_at or datetime.now(),
+        categories=build_categories(
+            in_period,
+            period_start,
+            period_end,
+            currency=currency,
+            unit_overrides=unit_overrides,
+            source_totals=source_totals,
+        ),
+    )

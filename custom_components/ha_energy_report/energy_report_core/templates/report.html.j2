@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ report.title }}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+{% include "styles.css" %}
+</style>
+</head>
+<body>
+  <div class="page">
+    <header class="page-header">
+      <div>
+        <h1>{{ report.title }}</h1>
+        <p class="period">{{ report.period_start.strftime('%B %-d') }} – {{ report.period_end.strftime('%B %-d, %Y') }}</p>
+      </div>
+      <p class="generated">Generated {{ report.generated_at.strftime('%Y-%m-%d %H:%M') }}</p>
+    </header>
+
+    <section class="card-grid">
+      {% for cat in report.categories %}
+      <article class="card card--{{ cat.key }}">
+        <div class="card-top">
+          <div class="card-icon">{% include "icons/" + cat.key + ".svg.j2" %}</div>
+          <span class="card-label">{{ cat.label }}</span>
+        </div>
+
+        <div class="card-figure">
+          <span class="card-value">{{ cat.total_consumption | number(cat.decimals) }}</span>
+          <span class="card-unit">{{ cat.unit }}</span>
+        </div>
+
+        <div class="card-subline">
+          {% if cat.total_cost is not none %}
+            <span class="card-cost">{{ cat.total_cost | money(cat.currency) }}</span>
+            {% if cat.price_per_unit is not none %}
+              <span class="card-price-ref">({{ cat.price_per_unit | money(cat.currency) }}/{{ cat.price_unit }})</span>
+            {% endif %}
+          {% elif cat.extra.self_consumption_pct is defined %}
+            <span class="card-cost">{{ cat.extra.self_consumption_pct | number(0) }}% self-consumed</span>
+          {% endif %}
+          <span class="card-avg">avg {{ cat.weekly_average | number(cat.decimals) }} {{ cat.unit }}/wk</span>
+        </div>
+
+        {% if cat.weeks|length > 1 %}
+        {% set max_week = cat.weeks | map(attribute='total') | max %}
+        <div class="sparkline">
+          {% for week in cat.weeks %}
+          <div class="spark-bar-wrap" title="{{ week.label }}">
+            <div class="spark-bar {{ 'spark-bar--partial' if week.is_partial }}"
+                 style="height: {{ (8 + (week.total / max_week * 32)) if max_week else 8 }}px;"></div>
+            <span class="spark-label">{{ week.label.split('–')[0] }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if cat.key == 'solar' and cat.extra.self_sufficiency_pct is defined %}
+        <div class="card-stat-row">
+          <span class="card-stat-label">Self-sufficiency</span>
+          <span class="card-stat-value">{{ cat.extra.self_sufficiency_pct | number(0) }}%</span>
+        </div>
+        {% endif %}
+
+        {% if cat.key == 'grid' and cat.extra.exported %}
+        <p class="card-footnote">{{ cat.extra.exported | number(1) }} kWh exported to grid</p>
+        {% elif cat.key == 'solar' and cat.extra.self_consumed is defined %}
+        <p class="card-footnote">{{ cat.extra.self_consumed | number(0) }} kWh direct + {{ cat.extra.to_battery | number(0) }} kWh to battery, {{ cat.extra.to_grid | number(0) }} kWh exported</p>
+        {% endif %}
+
+        {% if cat.sources|length > 1 %}
+        <ul class="card-sources">
+          {% for source in cat.sources %}
+          <li><span class="card-source-name">{{ source.name }}</span><span>{{ source.total | number(cat.decimals) }} {{ cat.unit }}</span></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </section>
+
+    <footer class="page-footer">
+      <p>Home Energy Report &middot; generated from Home Assistant energy dashboard data</p>
+    </footer>
+  </div>
+</body>
+</html>

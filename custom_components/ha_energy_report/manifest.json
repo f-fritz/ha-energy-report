@@ -1,0 +1,14 @@
+{
+  "domain": "ha_energy_report",
+  "name": "Energy Report",
+  "codeowners": ["@f-fritz"],
+  "config_flow": true,
+  "dependencies": ["energy", "frontend", "http", "panel_custom", "recorder"],
+  "after_dependencies": ["notify"],
+  "documentation": "https://github.com/f-fritz/ha-energy-report",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.4.0"
+}
