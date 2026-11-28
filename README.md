@@ -52,6 +52,11 @@ you get HTML only. The log says which mode is active at startup.
 Files go to `<config>/energy_reports/` (`energy_report_2026-09.html`, or
 `energy_report_2026-09-01_2026-09-15.html` for custom ranges).
 
+Each page of the report is one A4 sheet when printed or saved as PDF. Reports
+generated before version 0.5.0 only have the overview page: generate the
+month again (Energy Reports page or the `ha_energy_report.generate` action)
+to add the detail pages.
+
 ## Viewing reports and access
 
 Reports are viewed on the **Energy Reports** sidebar page
@@ -141,7 +146,7 @@ uv run pytest                           # report core (tests/core); tests that n
 ```
 
 The integration tests (`tests/integration`) run against a real Home Assistant
-with a test recorder. They were last run against Home Assistant 2026.9.4. They
+with a test recorder. They were last run against Home Assistant 2026.10.4. They
 need Python 3.14.2+ and `pytest-homeassistant-custom-component`, plus the
 frontend package pinned by that Home Assistant version
 (`home-assistant-frontend`, see `homeassistant/components/frontend/manifest.json`):

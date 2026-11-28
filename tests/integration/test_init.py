@@ -52,6 +52,12 @@ async def test_generate_action_defaults_to_previous_month(hass: HomeAssistant, s
     assert '<span class="card-source-name">sensor.water_basement</span><span>600 L</span>' in html
     # A single grid meter isn't listed separately.
     assert html.count('class="card-sources"') == 1
+    # Detail pages: electricity (with solar stacked on grid import), gas, water.
+    electricity, gas, water = html.split('class="page page--detail')[1:]
+    assert html.count('<svg class="daily-chart"') == 3
+    assert "Solar (kWh)" in electricity and 'fill="#eda100"/>' in electricity
+    assert "Cost (EUR)" in electricity and "Cost (EUR)" in gas
+    assert "<polyline" not in water and "Cost (" not in water  # no water cost configured
     assert len(events) == 1 and events[0].data["trigger"] == "action"
     # Manual runs only notify when asked to.
     assert not persistent_notification._async_get_or_create_notifications(hass)
