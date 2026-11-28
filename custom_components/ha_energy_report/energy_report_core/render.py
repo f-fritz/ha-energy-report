@@ -51,6 +51,7 @@ def _daily_chart(cat: CategorySummary, report: ReportData) -> Markup:
         stacked=[p.usage for p in solar.days] if solar else None,
         stacked_color=CATEGORY_COLORS["solar"],
         stacked_label="solar",
+        cost_tick_step=1 if cat.key == "grid" else None,  # a tick per whole euro
     )
 
 

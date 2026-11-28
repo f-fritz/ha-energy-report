@@ -17,6 +17,7 @@ from .models import DailyPoint
 WIDTH, HEIGHT = 760, 270
 MARGIN_LEFT, MARGIN_RIGHT, MARGIN_TOP, MARGIN_BOTTOM = 52, 58, 28, 26
 TICKS = 4  # intervals on both y axes, so the two share one set of gridlines
+MIN_TICK_GAP = 12  # px between axis labels (10px text), so they never overlap
 
 GRID_COLOR = "#e6e5e0"
 AXIS_TEXT = "#898781"
@@ -79,12 +80,17 @@ def daily_usage_cost_chart(
     stacked: list[float | None] | None = None,
     stacked_color: str = "#eda100",
     stacked_label: str = "",
+    cost_tick_step: int | None = None,
 ) -> Markup:
     """Columns for usage per day (left axis), line + dots for cost per day (right axis).
 
     `stacked` (one value per day, same unit, e.g. solar production on top of
     grid import) adds a segment on top of each usage column. The cost belongs
     to the usage segment only, so the stack doesn't affect the cost scale.
+
+    `cost_tick_step` forces the cost axis tick spacing (e.g. 1 for a tick per
+    whole currency unit), unless the labels would then be closer than
+    MIN_TICK_GAP pixels; otherwise a round step is picked automatically.
     """
     n = len(days)
     if not n:
@@ -152,6 +158,8 @@ def daily_usage_cost_chart(
     # tick mark at the plot edge.
     if has_cost:
         step = _integer_step(c_max)
+        if cost_tick_step and plot_h * cost_tick_step / c_max >= MIN_TICK_GAP:
+            step = cost_tick_step
         right = WIDTH - MARGIN_RIGHT
         for k in range(0, int(c_max) + 1, step):
             y = y_cost(k)

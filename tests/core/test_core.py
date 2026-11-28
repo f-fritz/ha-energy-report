@@ -189,3 +189,20 @@ def test_cost_axis_labels_are_integers(demo_report):
         svg = str(daily_usage_cost_chart(cat.days, unit=cat.unit, decimals=1, currency="EUR", color="#000"))
         labels = re.findall(r">€([\d,.]+)<", svg)
         assert labels and all(label.replace(",", "").isdigit() for label in labels), labels
+
+
+def test_electricity_cost_axis_has_a_tick_per_whole_unit(demo_report):
+    html = render_html(demo_report)
+    electricity, gas = html.split('class="page page--detail')[1:3]
+    grid_labels = [int(v) for v in re.findall(r">€(\d+)</text>", electricity)]
+    assert grid_labels == list(range(len(grid_labels))) and len(grid_labels) >= 4
+    gas_labels = [int(v) for v in re.findall(r">€(\d+)</text>", gas)]
+    assert gas_labels[1] - gas_labels[0] > 1  # other pages keep the automatic step
+
+
+def test_forced_cost_step_falls_back_when_labels_would_collide(demo_report):
+    grid = demo_report.detail_pages[0]
+    pricey = [type(p)(p.day, p.usage, p.cost * 20) for p in grid.days]  # ~€90/day
+    svg = str(daily_usage_cost_chart(pricey, unit="kWh", decimals=1, currency="EUR", color="#000", cost_tick_step=1))
+    labels = [int(v) for v in re.findall(r">€(\d+)</text>", svg)]
+    assert labels[1] - labels[0] > 1
