@@ -68,15 +68,22 @@ def daily_usage_cost_chart(
     decimals: int,
     currency: str,
     color: str,
-    companion: list[float | None] | None = None,
-    companion_color: str = "#eda100",
-    companion_label: str = "",
+    stacked: list[float | None] | None = None,
+    stacked_color: str = "#eda100",
+    stacked_label: str = "",
+    cost_on_usage: bool = False,
 ) -> Markup:
     """Columns for usage per day (left axis), line + dots for cost per day (right axis).
 
-    `companion` (one value per day, same unit, e.g. solar production next to
-    grid import) adds a second column to the right of each usage column. The
-    cost dots stay on the usage column, the one that is billed.
+    `stacked` (one value per day, same unit, e.g. solar production on top of
+    grid import) adds a segment on top of each usage column. The cost belongs
+    to the usage segment only.
+
+    With `cost_on_usage`, every cost dot sits exactly on top of its usage
+    segment: the right axis is the left one times the period's average price,
+    and the exact cost is in the tooltip. Without it, cost is plotted on that
+    same axis, so a dot sits on top at the average price, above it on pricier
+    days and below it on cheaper ones.
     """
     n = len(days)
     if not n:
@@ -85,32 +92,26 @@ def daily_usage_cost_chart(
     plot_h = HEIGHT - MARGIN_TOP - MARGIN_BOTTOM
     baseline = MARGIN_TOP + plot_h
     slot = plot_w / n
-    if companion is not None and len(companion) != n:
-        raise ValueError("companion needs one value per day")
-    pair_gap = 2.0  # surface gap between a day's two columns
-    if companion is not None:
-        bar_w = max(1.0, min(24.0, (slot * 0.74 - pair_gap) / 2))
-        offset = (bar_w + pair_gap) / 2  # each column's center from the slot center
-    else:
-        bar_w = max(1.0, min(24.0, slot * 0.62, slot - 2))
-        offset = 0.0
+    if stacked is not None and len(stacked) != n:
+        raise ValueError("stacked needs one value per day")
+    bar_w = max(1.0, min(24.0, slot * 0.62, slot - 2))
     radius = 1.0 if bar_w < 3 else min(4.0, bar_w / 2)
+    stack_gap = 2.0  # surface gap between stacked segments
 
     usage_values = [p.usage or 0.0 for p in days]
-    companion_values = [v or 0.0 for v in companion or []]
+    stacked_values = [v or 0.0 for v in stacked] if stacked is not None else [0.0] * n
     cost_values = [p.cost for p in days if p.cost is not None]
     has_cost = bool(cost_values)
 
-    # The cost axis is the usage axis times the period's average price, so a
-    # day's cost dot sits on top of its column when it was billed at the
-    # average price, above it when pricier, below when cheaper. (Two
+    # The cost axis is the usage axis times the period's average price (two
     # independently scaled axes would put the line wherever the tick
-    # rounding happens to land.) Only if no average price exists (no usage
+    # rounding happens to land). Only if no average price exists (no usage
     # with cost), cost gets its own round scale.
     costed_usage = sum(p.usage or 0.0 for p in days if p.cost is not None)
     avg_price = sum(cost_values) / costed_usage if has_cost and costed_usage > 0 else None
-    top = max(usage_values + companion_values)
-    if avg_price:
+    pinned = cost_on_usage and avg_price is not None
+    top = max(u + s for u, s in zip(usage_values, stacked_values))
+    if avg_price and not pinned:
         top = max(top, max(cost_values) / avg_price)  # pricey days must fit too
     u_step = _nice_step(top)
     u_max = u_step * TICKS
@@ -129,8 +130,8 @@ def daily_usage_cost_chart(
     def x_center(i: int) -> float:
         return MARGIN_LEFT + slot * (i + 0.5)
 
-    def x_usage(i: int) -> float:
-        return x_center(i) - offset
+    def y_dot(p: DailyPoint) -> float:
+        return y_usage(p.usage or 0.0) if pinned else y_cost(p.cost or 0.0)
 
     parts: list[str] = [
         f'<svg class="daily-chart" viewBox="0 0 {WIDTH} {HEIGHT}" width="{WIDTH}" height="{HEIGHT}" xmlns="http://www.w3.org/2000/svg" '
@@ -161,9 +162,12 @@ def daily_usage_cost_chart(
         f'font-weight="600" fill="#52514e">{escape(unit)}</text>'
     )
     if has_cost:
+        title = currency_symbol(currency).strip()
+        if pinned:
+            title += f" at avg {fmt_money(avg_price, currency)}/{unit}"
         parts.append(
-            f'<text x="{WIDTH - MARGIN_RIGHT + 8}" y="{MARGIN_TOP - 12}" font-size="10" '
-            f'font-weight="600" fill="#52514e">{escape(currency_symbol(currency).strip())}</text>'
+            f'<text x="{WIDTH - 4}" y="{MARGIN_TOP - 12}" text-anchor="end" font-size="10" '
+            f'font-weight="600" fill="#52514e">{escape(title)}</text>'
         )
 
     # X labels: every day for a month, thinned out for longer custom ranges.
@@ -178,17 +182,25 @@ def daily_usage_cost_chart(
             f'fill="{"#b5b3ad" if weekend else AXIS_TEXT}">{escape(label)}</text>'
         )
 
-    # Usage columns (and companion columns to their right).
-    def column(x: float, value: float | None, fill: str) -> None:
-        if not value or value <= 0:
-            return
-        top = y_usage(value)
-        parts.append(f'<path d="{_bar_path(x - bar_w / 2, top, bar_w, baseline - top, radius)}" fill="{fill}"/>')
-
+    # Usage columns, with the stacked segment on top. Only the topmost
+    # segment gets the rounded end; a surface gap separates the two.
     for i, p in enumerate(days):
-        column(x_usage(i), p.usage, color)
-        if companion is not None:
-            column(x_center(i) + offset, companion[i], companion_color)
+        x = x_center(i) - bar_w / 2
+        usage = max(p.usage or 0.0, 0.0)
+        extra = max(stacked_values[i], 0.0)
+        usage_top = y_usage(usage)
+        if usage > 0:
+            parts.append(
+                f'<path d="{_bar_path(x, usage_top, bar_w, baseline - usage_top, 0 if extra > 0 else radius)}" '
+                f'fill="{color}"/>'
+            )
+        if extra > 0:
+            seg_bottom = usage_top - (stack_gap if usage > 0 else 0)
+            seg_top = y_usage(usage + extra)
+            if seg_bottom - seg_top > 0.5:
+                parts.append(
+                    f'<path d="{_bar_path(x, seg_top, bar_w, seg_bottom - seg_top, radius)}" fill="{stacked_color}"/>'
+                )
 
     # Cost line, broken where a day has no cost data, with ringed dots.
     if has_cost:
@@ -200,7 +212,7 @@ def daily_usage_cost_chart(
                     segments.append(segment)
                 segment = []
                 continue
-            segment.append(f"{x_usage(i):.2f},{y_cost(p.cost):.2f}")
+            segment.append(f"{x_center(i):.2f},{y_dot(p):.2f}")
         if segment:
             segments.append(segment)
         for seg in segments:
@@ -213,7 +225,7 @@ def daily_usage_cost_chart(
             for i, p in enumerate(days):
                 if p.cost is not None:
                     parts.append(
-                        f'<circle cx="{x_usage(i):.2f}" cy="{y_cost(p.cost):.2f}" r="4" fill="{COST_COLOR}" '
+                        f'<circle cx="{x_center(i):.2f}" cy="{y_dot(p):.2f}" r="4" fill="{COST_COLOR}" '
                         f'stroke="{SURFACE}" stroke-width="2"/>'
                     )
 
@@ -223,8 +235,8 @@ def daily_usage_cost_chart(
         tip += f"{fmt_number(p.usage, decimals)} {unit}" if p.usage is not None else "no data"
         if p.cost is not None:
             tip += f" · {fmt_money(p.cost, currency)}"
-        if companion is not None and companion[i] is not None:
-            tip += f" · {companion_label or 'also'} {fmt_number(companion[i], decimals)} {unit}"
+        if stacked is not None and stacked[i] is not None:
+            tip += f" · {stacked_label or 'plus'} {fmt_number(stacked[i], decimals)} {unit}"
         parts.append(
             f'<rect class="daily-chart-hit" x="{MARGIN_LEFT + slot * i:.2f}" y="{MARGIN_TOP}" '
             f'width="{slot:.2f}" height="{plot_h}" fill="transparent"><title>{escape(tip)}</title></rect>'

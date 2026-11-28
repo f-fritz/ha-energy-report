@@ -34,7 +34,7 @@ def _fix_macos_homebrew_library_path() -> None:
 
 
 def solar_companion(cat: CategorySummary, report: ReportData) -> CategorySummary | None:
-    """The solar category to chart next to grid import, if there is any production."""
+    """The solar category to stack on grid import, if there is any production."""
     if cat.key != "grid":
         return None
     solar = next((c for c in report.categories if c.key == "solar"), None)
@@ -48,9 +48,12 @@ def _daily_chart(cat: CategorySummary, report: ReportData) -> Markup:
     return daily_usage_cost_chart(
         cat.days, unit=cat.unit, decimals=cat.decimals, currency=cat.currency,
         color=CATEGORY_COLORS.get(cat.key, "#52514e"),
-        companion=[p.usage for p in solar.days] if solar else None,
-        companion_color=CATEGORY_COLORS["solar"],
-        companion_label="solar",
+        stacked=[p.usage for p in solar.days] if solar else None,
+        stacked_color=CATEGORY_COLORS["solar"],
+        stacked_label="solar",
+        # Only grid import is billed (feed-in earns nothing here), so the
+        # cost dot marks the top of the grid segment.
+        cost_on_usage=cat.key == "grid",
     )
 
 
