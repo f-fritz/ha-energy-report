@@ -38,6 +38,9 @@ class EnergyData:
     unit_overrides: dict[str, str] = field(default_factory=dict)
     # Per-meter totals for the period: {type: [(display name, total), ...]}
     source_totals: dict[str, list[tuple[str, float]]] = field(default_factory=dict)
+    # Individual devices (energy dashboard order): (display name, kWh, top level).
+    # Not top level: measured inside another device (`included_in_stat`).
+    device_totals: list[tuple[str, float, bool]] = field(default_factory=list)
 
 
 def energy_sources(prefs: dict[str, Any], cost_sensors: dict[str, str]) -> dict[str, list[Source]]:
@@ -127,8 +130,10 @@ async def async_load_energy_data(hass: HomeAssistant, period_start: date, period
     start = dt_util.start_of_local_day(period_start)
     end = dt_util.start_of_local_day(period_end + timedelta(days=1))
 
+    devices = [d for d in prefs.get("device_consumption", []) if d.get("stat_consumption")]
+    device_ids = {d["stat_consumption"] for d in devices}
     water_ids = {s.statistic_id for s in sources.get("water_consumption", [])}
-    all_ids = {s.statistic_id for group in sources.values() for s in group}
+    all_ids = {s.statistic_id for group in sources.values() for s in group} | device_ids
     changes = await _daily_changes(hass, all_ids - water_ids, start, end, ENERGY_UNITS)
     changes |= await _daily_changes(hass, water_ids, start, end, WATER_UNITS)
     metadata = await get_instance(hass).async_add_executor_job(
@@ -160,7 +165,16 @@ async def async_load_energy_data(hass: HomeAssistant, period_start: date, period
     if any(metadata[i][1].get("unit_class") == "energy" for i in gas_ids if i in metadata):
         unit_overrides["gas"] = ENERGY_UNITS["energy"]
 
-    return EnergyData(add_calculated_flows(data), unit_overrides, source_totals)
+    device_totals = [
+        (
+            _display_name(hass, Source(d["stat_consumption"], d.get("name")), metadata),
+            sum(changes.get(d["stat_consumption"], {}).values()),
+            not d.get("included_in_stat"),
+        )
+        for d in devices
+    ]
+
+    return EnergyData(add_calculated_flows(data), unit_overrides, source_totals, device_totals)
 
 
 def previous_month(today: date) -> tuple[date, date]:

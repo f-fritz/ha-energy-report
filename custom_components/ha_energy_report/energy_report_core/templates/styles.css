@@ -409,6 +409,26 @@ body {
 .card--water .card-icon { background: #1baf7a; }
 .card--gas .card-icon   { background: #e34948; }
 
+.chart-sub {
+  margin: 4px 0 0;
+  font-size: 10px;
+  color: #52514e;
+}
+
+.devices-card .chart-head {
+  margin-bottom: 10px;
+}
+
+.device-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.devices-footnote {
+  margin-top: 6px;
+}
+
 .daily-chart {
   display: block;
   width: 100%;

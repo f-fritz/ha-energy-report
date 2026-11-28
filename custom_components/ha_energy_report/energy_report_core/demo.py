@@ -53,3 +53,31 @@ def demo_daily_data(period_start: date, period_end: date, seed: int = 7) -> Dail
         day += timedelta(days=1)
 
     return add_calculated_flows(data)
+
+
+# Made-up individual devices: (name, kWh per day, measured inside another device).
+DEMO_DEVICES = [
+    ("Heat pump water heater", 1.8, False),
+    ("Dishwasher", 0.75, False),
+    ("Fridge", 0.7, False),
+    ("Tumble dryer", 0.65, False),
+    ("Kitchen sockets", 0.65, False),
+    ("Freezer", 0.55, False),
+    ("Washing machine", 0.5, False),
+    ("Office PC and monitors", 0.5, False),
+    ("Lighting", 0.4, False),
+    ("Oven", 0.4, False),
+    ("TV and media", 0.3, False),
+    ("Coffee machine", 0.25, True),  # part of "Kitchen sockets"
+    ("Network and router", 0.2, False),
+]
+
+
+def demo_device_totals(period_start: date, period_end: date, seed: int = 11) -> list[tuple[str, float, bool]]:
+    """Period totals per demo device, (name, kWh, top level)."""
+    rng = random.Random(seed)
+    days = (period_end - period_start).days + 1
+    return [
+        (name, round(per_day * days * rng.uniform(0.8, 1.2), 2), not nested)
+        for name, per_day, nested in DEMO_DEVICES
+    ]

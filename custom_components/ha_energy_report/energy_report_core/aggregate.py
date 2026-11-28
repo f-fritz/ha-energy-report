@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from itertools import groupby
 
 from .i18n import normalize_language
-from .models import CategorySummary, DailyData, DailyPoint, ReportData, SourceTotal, WeekBucket
+from .models import CategorySummary, DailyData, DailyPoint, DeviceTotal, ReportData, SourceTotal, WeekBucket
 
 CURRENCY = "EUR"
 
@@ -167,6 +167,7 @@ def build_report(
     source_totals: dict[str, list[tuple[str, float]]] | None = None,
     generated_at: datetime | None = None,
     language: str = "en",
+    device_totals: list[tuple[str, float, bool]] | None = None,
 ) -> ReportData:
     """Build the report for `period_start`..`period_end` (inclusive).
 
@@ -202,4 +203,14 @@ def build_report(
             if key in by_key and any(p.usage is not None for p in by_key[key].days)
         ],
         language=normalize_language(language),
+        devices=sorted(
+            (DeviceTotal(name, total, top_level) for name, total, top_level in device_totals or [] if total > 0),
+            key=lambda d: d.total,
+            reverse=True,
+        ),
+        household_consumption=(
+            sum(in_period["calculated_total_consumption"].values())
+            if in_period.get("calculated_total_consumption")
+            else None
+        ),
     )

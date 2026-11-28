@@ -42,6 +42,10 @@ STATISTICS = {
     "sensor.water_house": ("m³", "volume", 0.05),
     "sensor.water_garden": ("m³", "volume", 0.03),
     "sensor.water_basement": ("m³", "volume", 0.02),
+    # Individual devices; the coffee machine is measured inside the kitchen sockets.
+    "sensor.kitchen_sockets": ("kWh", "energy", 1.0),
+    "sensor.fridge": ("kWh", "energy", 0.5),
+    "sensor.coffee_machine": ("kWh", "energy", 0.2),
 }
 
 def _water(statistic_id: str, name: str | None) -> dict:
@@ -83,7 +87,11 @@ ENERGY_PREFS = {
         _water("sensor.water_garden", "Garden"),
         _water("sensor.water_basement", None),  # no name: falls back to the statistic ID
     ],
-    "device_consumption": [],
+    "device_consumption": [
+        {"stat_consumption": "sensor.kitchen_sockets", "name": "Kitchen"},
+        {"stat_consumption": "sensor.fridge"},  # no name: falls back to the statistic ID
+        {"stat_consumption": "sensor.coffee_machine", "name": "Coffee", "included_in_stat": "sensor.kitchen_sockets"},
+    ],
 }
 
 

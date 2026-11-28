@@ -247,3 +247,50 @@ def test_german_report_has_no_english_left():
     english = ("Generated", "Electricity", "Usage", "Cost", "Highest", "per day", "page ", "exported", "self-consumed", "avg ", "no data")
     assert not [w for w in english if w in visible]
     assert re.search(r"\d+,\d{2} €", html) and "€" + "0" not in visible  # "89,20 €", never "€89.20"
+
+
+# ---------- devices ----------
+
+from energy_report_core.demo import demo_device_totals  # noqa: E402
+
+
+def _devices_section(html: str) -> str:
+    return html.split('class="card chart-card devices-card"')[1].split("</section>")[0]
+
+
+def test_devices_sorted_with_top_ten_and_rest(demo_report):
+    report = build_report(demo_daily_data(*JAN), "Demo", *JAN, device_totals=demo_device_totals(*JAN))
+    totals = [d.total for d in report.devices]
+    assert totals == sorted(totals, reverse=True) and len(totals) == 13
+    section = _devices_section(render_html(report))
+    assert "Top 10 devices" in section
+    assert section.count("<path") == 10
+    assert re.search(r"3 more devices: [\d.]+ kWh", section)
+    assert "Share of household consumption" in section
+
+
+def test_untracked_ignores_nested_devices():
+    devices = [("Kitchen", 50.0, True), ("Coffee machine", 20.0, False), ("Fridge", 30.0, True), ("Idle", 0.0, True)]
+    report = build_report(demo_daily_data(*JAN), "Demo", *JAN, device_totals=devices)
+    assert [d.name for d in report.devices] == ["Kitchen", "Fridge", "Coffee machine"]  # zero dropped
+    assert report.untracked_consumption == pytest.approx(report.household_consumption - 80.0)
+    section = _devices_section(render_html(report))
+    assert "<h2>Devices</h2>" in section and "more device" not in section
+    assert "Not measured by any device" in section
+
+
+def test_one_more_device_is_singular():
+    devices = [(f"Device {i}", 100.0 - i, True) for i in range(11)]
+    section = _devices_section(render_html(build_report(demo_daily_data(*JAN), "Demo", *JAN, device_totals=devices)))
+    assert "1 more device: 90.0 kWh" in section
+
+
+def test_no_devices_section_without_devices(demo_report):
+    assert 'class="card chart-card devices-card"' not in render_html(demo_report)
+
+
+def test_devices_in_german():
+    report = build_report(demo_daily_data(*JAN), "Demo", *JAN, language="de", device_totals=demo_device_totals(*JAN))
+    section = _devices_section(render_html(report))
+    assert "Top 10 Geräte" in section and "3 weitere Geräte" in section and "Anteil am Hausverbrauch" in section
+    assert re.search(r"\d+,\d kWh · \d+ %", section)

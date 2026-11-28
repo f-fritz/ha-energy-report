@@ -58,6 +58,14 @@ async def test_generate_action_defaults_to_previous_month(hass: HomeAssistant, s
     assert "Solar (kWh)" in electricity and 'fill="#eda100"/>' in electricity
     assert "Cost (EUR)" in electricity and "Cost (EUR)" in gas
     assert "<polyline" not in water and "Cost (" not in water  # no water cost configured
+    # Devices on the electricity page: household 480 kWh (grid 300 + solar 240 +
+    # battery 30 - export 60 - battery charging 30), largest device first.
+    devices = electricity.split('class="card chart-card devices-card"')[1].split("</section>")[0]
+    assert "<h2>Devices</h2>" in devices and "Share of household consumption (480.0 kWh)" in devices
+    assert devices.index(">Kitchen<") < devices.index(">sensor.fridge<") < devices.index(">Coffee<")
+    assert "30.0 kWh · 6%" in devices and "15.0 kWh · 3%" in devices and "6.0 kWh · 1%" in devices
+    # Untracked: 480 - kitchen 30 - fridge 15; the coffee machine is inside the kitchen.
+    assert "Not measured by any device: 435.0 kWh" in devices
     assert len(events) == 1 and events[0].data["trigger"] == "action"
     # Manual runs only notify when asked to.
     assert not persistent_notification._async_get_or_create_notifications(hass)

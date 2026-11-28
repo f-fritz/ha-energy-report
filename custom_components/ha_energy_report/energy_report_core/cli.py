@@ -11,7 +11,7 @@ from datetime import date
 from pathlib import Path
 
 from .aggregate import build_report
-from .demo import demo_daily_data
+from .demo import demo_daily_data, demo_device_totals
 from .i18n import SUPPORTED, Translator
 from .flows import add_calculated_flows
 from .parser import load_readings, load_source_totals
@@ -40,7 +40,8 @@ def main() -> None:
         start = date(year, month, 1)
         end = date(year, month, monthrange(year, month)[1])
         report = build_report(
-            demo_daily_data(start, end), title=title, period_start=start, period_end=end, language=args.language
+            demo_daily_data(start, end), title=title, period_start=start, period_end=end, language=args.language,
+            device_totals=demo_device_totals(start, end),
         )
     else:
         daily = load_readings(args.csv)

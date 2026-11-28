@@ -10,7 +10,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from markupsafe import Markup
 
-from .charts import daily_usage_cost_chart
+from .charts import daily_usage_cost_chart, device_bar_chart
 from .i18n import Translator
 from .models import CategorySummary, ReportData
 
@@ -57,6 +57,20 @@ def _daily_chart(cat: CategorySummary, report: ReportData) -> Markup:
     )
 
 
+TOP_DEVICES = 10
+
+
+def _device_chart(report: ReportData) -> Markup:
+    return device_bar_chart(
+        report.devices[:TOP_DEVICES],
+        household=report.household_consumption,
+        unit="kWh",
+        decimals=1,
+        color=CATEGORY_COLORS["grid"],
+        tr=Translator(report.language),
+    )
+
+
 def render_html(report: ReportData) -> str:
     """Render a self-contained HTML page (stylesheet and icons inlined)."""
     env = Environment(
@@ -68,6 +82,8 @@ def render_html(report: ReportData) -> str:
     env.filters["money"] = tr.money
     env.globals["tr"] = tr
     env.globals["daily_chart"] = _daily_chart
+    env.globals["device_chart"] = _device_chart
+    env.globals["TOP_DEVICES"] = TOP_DEVICES
     env.globals["solar_companion"] = solar_companion
     template = env.get_template("report.html.j2")
     return template.render(report=report)

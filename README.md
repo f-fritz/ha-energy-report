@@ -33,6 +33,13 @@ cheaper ones. The electricity chart stacks solar production on top of grid
 import; the cost dot belongs to the grid segment, as only grid import is
 billed.
 
+The electricity page also lists the top 10 **individual devices** from the
+energy dashboard by consumption, with each one's share of the household's
+electricity use. Below the list: what the remaining devices used together, and
+how much no device measured (as the energy dashboard's "untracked
+consumption"; devices measured inside another device don't count twice).
+The list only appears if individual devices are configured.
+
 Every configured source counts. Several meters of one kind (e.g. three water
 meters, or two grid connections) are added up, and the card lists each meter
 with its own total. The list uses the name set in the energy dashboard, or

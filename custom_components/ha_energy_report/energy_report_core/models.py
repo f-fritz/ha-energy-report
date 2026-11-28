@@ -39,6 +39,15 @@ class DailyPoint:
 
 
 @dataclass
+class DeviceTotal:
+    """One individual device from the energy dashboard, e.g. the dishwasher."""
+
+    name: str
+    total: float  # kWh in the period
+    top_level: bool = True  # False: measured inside another device (included_in_stat)
+
+
+@dataclass
 class CategorySummary:
     """Everything the overview page needs to render one summary card."""
 
@@ -72,3 +81,14 @@ class ReportData:
     # Categories that get their own detail page, in page order.
     detail_pages: list[CategorySummary] = field(default_factory=list)
     language: str = "en"  # "en" or "de", see i18n.py
+    # Individual devices with consumption in the period, largest first.
+    devices: list[DeviceTotal] = field(default_factory=list)
+    # Household electricity consumption (grid + solar + battery - export), kWh.
+    household_consumption: float | None = None
+
+    @property
+    def untracked_consumption(self) -> float | None:
+        """Household consumption not covered by any (top-level) device."""
+        if not self.devices or not self.household_consumption:
+            return None
+        return max(0.0, self.household_consumption - sum(d.total for d in self.devices if d.top_level))

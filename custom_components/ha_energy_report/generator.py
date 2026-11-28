@@ -125,6 +125,7 @@ async def async_generate_report(
             source_totals=energy.source_totals,
             generated_at=dt_util.now(),
             language=hass.config.language,
+            device_totals=energy.device_totals,
         )
         rid = report_id(period_start, period_end)
         directory = output_dir(hass)

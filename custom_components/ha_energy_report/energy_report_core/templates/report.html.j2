@@ -138,6 +138,27 @@
       {{ daily_chart(cat, report) }}
     </section>
 
+    {% if cat.key == 'grid' and report.devices %}
+    {% set rest = report.devices[TOP_DEVICES:] %}
+    <section class="card chart-card devices-card">
+      <div class="chart-head">
+        <h2>{{ tr('devices_title', count=TOP_DEVICES) if rest else tr('devices_title_all') }}</h2>
+        {% if report.household_consumption %}
+        <p class="chart-sub">{{ tr('devices_share', total=(report.household_consumption | number(1)) ~ ' kWh') }}</p>
+        {% endif %}
+      </div>
+      {{ device_chart(report) }}
+      {% set untracked = report.untracked_consumption %}
+      {% if rest or untracked %}
+      <p class="card-footnote devices-footnote">
+        {% if rest %}{{ tr('other_device' if rest | length == 1 else 'other_devices', count=rest | length, value=((rest | sum(attribute='total')) | number(1)) ~ ' kWh') }}{% endif %}
+        {% if rest and untracked %} &middot; {% endif %}
+        {% if untracked %}{{ tr('untracked', value=(untracked | number(1)) ~ ' kWh') }}{% endif %}
+      </p>
+      {% endif %}
+    </section>
+    {% endif %}
+
     <footer class="page-footer">
       <p>{{ tr('detail_footer', name=tr('detail.' + cat.key), page=loop.index + 1, pages=report.detail_pages | length + 1) }}</p>
     </footer>

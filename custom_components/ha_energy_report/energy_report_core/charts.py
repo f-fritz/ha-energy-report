@@ -12,7 +12,7 @@ import math
 from markupsafe import Markup, escape
 
 from .i18n import Translator
-from .models import DailyPoint
+from .models import DailyPoint, DeviceTotal
 
 WIDTH, HEIGHT = 760, 270
 MARGIN_LEFT, MARGIN_RIGHT, MARGIN_TOP, MARGIN_BOTTOM = 52, 58, 28, 26
@@ -253,5 +253,66 @@ def daily_usage_cost_chart(
             f'width="{slot:.2f}" height="{plot_h}" fill="transparent"><title>{escape(tip)}</title></rect>'
         )
 
+    parts.append("</svg>")
+    return Markup("".join(parts))
+
+
+DEVICE_ROW = 24  # px per device row
+DEVICE_LABEL_W = 200  # name column
+DEVICE_BAR_MAX = 390  # longest bar; leaves room for the value label after it
+DEVICE_NAME_CHARS = 30
+
+
+def _truncate(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def device_bar_chart(
+    devices: list[DeviceTotal],
+    *,
+    household: float | None,
+    unit: str,
+    decimals: int,
+    color: str,
+    tr: Translator | None = None,
+) -> Markup:
+    """Horizontal bars, largest device first: name, bar, "123.4 kWh · 12%".
+
+    The share is of the household's consumption, when that is known.
+    """
+    tr = tr or Translator()
+    if not devices:
+        return Markup("")
+    height = DEVICE_ROW * len(devices) + 4
+    largest = max(d.total for d in devices) or 1.0
+    bar_x = DEVICE_LABEL_W + 10
+    parts = [
+        f'<svg class="device-chart" viewBox="0 0 {WIDTH} {height}" width="{WIDTH}" height="{height}" '
+        f'xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{escape(tr("devices_aria"))}" '
+        f'font-family="system-ui, -apple-system, Segoe UI, sans-serif">'
+    ]
+    for i, device in enumerate(devices):
+        y = 2 + i * DEVICE_ROW
+        mid = y + DEVICE_ROW / 2
+        bar_w = max(2.0, device.total / largest * DEVICE_BAR_MAX)
+        value = f"{tr.number(device.total, decimals)} {unit}"
+        if household:
+            pct = tr.number(100 * device.total / household, 0)
+            value += f" · {pct}{' %' if tr.language == 'de' else '%'}"
+        r = min(4.0, bar_w / 2)
+        top, bottom = mid - 6, mid + 6
+        # Square at the baseline (left), rounded data end (right).
+        path = (
+            f"M{bar_x},{top:.2f}H{bar_x + bar_w - r:.2f}Q{bar_x + bar_w:.2f},{top:.2f} {bar_x + bar_w:.2f},{top + r:.2f}"
+            f"V{bottom - r:.2f}Q{bar_x + bar_w:.2f},{bottom:.2f} {bar_x + bar_w - r:.2f},{bottom:.2f}H{bar_x}Z"
+        )
+        parts.append(
+            f"<g><title>{escape(device.name)}: {escape(value)}</title>"
+            f'<rect x="0" y="{y}" width="{WIDTH}" height="{DEVICE_ROW}" fill="transparent" class="daily-chart-hit"/>'
+            f'<text x="0" y="{mid + 4:.2f}" font-size="11" fill="#0b0b0b">{escape(_truncate(device.name, DEVICE_NAME_CHARS))}</text>'
+            f'<path d="{path}" fill="{color}"/>'
+            f'<text x="{bar_x + bar_w + 8:.2f}" y="{mid + 3.5:.2f}" font-size="10.5" fill="#52514e">{escape(value)}</text>'
+            f"</g>"
+        )
     parts.append("</svg>")
     return Markup("".join(parts))
