@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ tr.language }}">
 <head>
 <meta charset="utf-8">
 <title>{{ report.title }}</title>
@@ -13,9 +13,9 @@
     <header class="page-header">
       <div>
         <h1>{{ report.title }}</h1>
-        <p class="period">{{ report.period_start.strftime('%B %-d') }} – {{ report.period_end.strftime('%B %-d, %Y') }}</p>
+        <p class="period">{{ tr.date_range(report.period_start, report.period_end) }}</p>
       </div>
-      <p class="generated">Generated {{ report.generated_at.strftime('%Y-%m-%d %H:%M') }}</p>
+      <p class="generated">{{ tr('generated', datetime=tr.date_time(report.generated_at)) }}</p>
     </header>
 
     <section class="card-grid">
@@ -23,7 +23,7 @@
       <article class="card card--{{ cat.key }}">
         <div class="card-top">
           <div class="card-icon">{% include "icons/" + cat.key + ".svg.j2" %}</div>
-          <span class="card-label">{{ cat.label }}</span>
+          <span class="card-label">{{ tr('category.' + cat.key) }}</span>
         </div>
 
         <div class="card-figure">
@@ -38,19 +38,19 @@
               <span class="card-price-ref">({{ cat.price_per_unit | money(cat.currency) }}/{{ cat.price_unit }})</span>
             {% endif %}
           {% elif cat.extra.self_consumption_pct is defined %}
-            <span class="card-cost">{{ cat.extra.self_consumption_pct | number(0) }}% self-consumed</span>
+            <span class="card-cost">{{ tr('self_consumed', pct=cat.extra.self_consumption_pct | number(0)) }}</span>
           {% endif %}
-          <span class="card-avg">avg {{ cat.weekly_average | number(cat.decimals) }} {{ cat.unit }}/wk</span>
+          <span class="card-avg">{{ tr('weekly_average', value=cat.weekly_average | number(cat.decimals), unit=cat.unit) }}</span>
         </div>
 
         {% if cat.weeks|length > 1 %}
         {% set max_week = cat.weeks | map(attribute='total') | max %}
         <div class="sparkline">
           {% for week in cat.weeks %}
-          <div class="spark-bar-wrap" title="{{ week.label }}">
+          <div class="spark-bar-wrap" title="{{ (tr.short_date(week.start) ~ '–' ~ tr.short_date(week.end)) if week.start else week.label }}">
             <div class="spark-bar {{ 'spark-bar--partial' if week.is_partial }}"
                  style="height: {{ (8 + (week.total / max_week * 32)) if max_week else 8 }}px;"></div>
-            <span class="spark-label">{{ week.label.split('–')[0] }}</span>
+            <span class="spark-label">{{ tr.short_date(week.start) if week.start else week.label.split('–')[0] }}</span>
           </div>
           {% endfor %}
         </div>
@@ -58,15 +58,15 @@
 
         {% if cat.key == 'solar' and cat.extra.self_sufficiency_pct is defined %}
         <div class="card-stat-row">
-          <span class="card-stat-label">Self-sufficiency</span>
-          <span class="card-stat-value">{{ cat.extra.self_sufficiency_pct | number(0) }}%</span>
+          <span class="card-stat-label">{{ tr('self_sufficiency') }}</span>
+          <span class="card-stat-value">{{ cat.extra.self_sufficiency_pct | number(0) }}{{ ' %' if tr.language == 'de' else '%' }}</span>
         </div>
         {% endif %}
 
         {% if cat.key == 'grid' and cat.extra.exported %}
-        <p class="card-footnote">{{ cat.extra.exported | number(1) }} kWh exported to grid</p>
+        <p class="card-footnote">{{ tr('exported_to_grid', value=cat.extra.exported | number(1)) }}</p>
         {% elif cat.key == 'solar' and cat.extra.self_consumed is defined %}
-        <p class="card-footnote">{{ cat.extra.self_consumed | number(0) }} kWh direct + {{ cat.extra.to_battery | number(0) }} kWh to battery, {{ cat.extra.to_grid | number(0) }} kWh exported</p>
+        <p class="card-footnote">{{ tr('solar_split', direct=cat.extra.self_consumed | number(0), battery=cat.extra.to_battery | number(0), exported=cat.extra.to_grid | number(0)) }}</p>
         {% endif %}
 
         {% if cat.sources|length > 1 %}
@@ -81,11 +81,10 @@
     </section>
 
     <footer class="page-footer">
-      <p>Home Energy Report &middot; generated from Home Assistant energy dashboard data</p>
+      <p>{{ tr('footer') }}</p>
     </footer>
   </div>
 
-  {% set detail_titles = {'grid': 'Electricity', 'gas': 'Gas', 'water': 'Water'} %}
   {% for cat in report.detail_pages %}
   {% set metered = cat.days | rejectattr('usage', 'none') | list %}
   {% set costed = cat.days | rejectattr('cost', 'none') | list %}
@@ -97,8 +96,8 @@
       <div class="detail-title">
         <div class="card-icon card-icon--lg">{% include "icons/" + cat.key + ".svg.j2" %}</div>
         <div>
-          <h1>{{ detail_titles.get(cat.key, cat.label) }}</h1>
-          <p class="period">{{ report.period_start.strftime('%B %-d') }} – {{ report.period_end.strftime('%B %-d, %Y') }}</p>
+          <h1>{{ tr('detail.' + cat.key) }}</h1>
+          <p class="period">{{ tr.date_range(report.period_start, report.period_end) }}</p>
         </div>
       </div>
       <p class="generated">{{ report.title }}</p>
@@ -106,41 +105,41 @@
 
     <section class="kpi-row">
       <div class="kpi">
-        <span class="kpi-label">{{ 'Grid import' if cat.key == 'grid' else 'Usage' }}</span>
+        <span class="kpi-label">{{ tr('grid_import' if cat.key == 'grid' else 'usage') }}</span>
         <span class="kpi-value">{{ cat.total_consumption | number(cat.decimals) }} <small>{{ cat.unit }}</small></span>
-        {% if solar %}<span class="kpi-sub">+ {{ solar.total_consumption | number(cat.decimals) }} {{ cat.unit }} solar</span>{% endif %}
+        {% if solar %}<span class="kpi-sub">{{ tr('plus_solar', value=solar.total_consumption | number(cat.decimals), unit=cat.unit) }}</span>{% endif %}
       </div>
       <div class="kpi">
-        <span class="kpi-label">Cost</span>
+        <span class="kpi-label">{{ tr('cost') }}</span>
         <span class="kpi-value">{{ (cat.total_cost | money(cat.currency)) if cat.total_cost is not none else '–' }}</span>
-        {% if cat.price_per_unit is not none %}<span class="kpi-sub">avg {{ cat.price_per_unit | money(cat.currency) }}/{{ cat.price_unit }}</span>{% endif %}
+        {% if cat.price_per_unit is not none %}<span class="kpi-sub">{{ tr('average_price', price=cat.price_per_unit | money(cat.currency), unit=cat.price_unit) }}</span>{% endif %}
       </div>
       <div class="kpi">
-        <span class="kpi-label">Per day</span>
+        <span class="kpi-label">{{ tr('per_day') }}</span>
         <span class="kpi-value">{{ (cat.total_consumption / (metered | length)) | number(cat.decimals) }} <small>{{ cat.unit }}</small></span>
-        {% if has_cost %}<span class="kpi-sub">{{ ((costed | sum(attribute='cost')) / (costed | length)) | money(cat.currency) }} per day</span>{% endif %}
+        {% if has_cost %}<span class="kpi-sub">{{ tr('cost_per_day', cost=((costed | sum(attribute='cost')) / (costed | length)) | money(cat.currency)) }}</span>{% endif %}
       </div>
       <div class="kpi">
-        <span class="kpi-label">Highest day</span>
+        <span class="kpi-label">{{ tr('highest_day') }}</span>
         <span class="kpi-value">{{ peak.usage | number(cat.decimals) }} <small>{{ cat.unit }}</small></span>
-        <span class="kpi-sub">{{ peak.day.strftime('%a, %b %-d') }}</span>
+        <span class="kpi-sub">{{ tr.weekday_date(peak.day) }}</span>
       </div>
     </section>
 
     <section class="card chart-card">
       <div class="chart-head">
-        <h2>{{ 'Grid import, solar and cost per day' if solar else 'Usage and cost per day' }}</h2>
+        <h2>{{ tr('chart_title_solar' if solar else 'chart_title') }}</h2>
         <ul class="chart-legend">
-          <li><span class="legend-swatch legend-swatch--bar"></span>{{ 'Grid import' if cat.key == 'grid' else 'Usage' }} ({{ cat.unit }})</li>
-          {% if solar %}<li><span class="legend-swatch legend-swatch--bar legend-swatch--solar"></span>Solar ({{ cat.unit }})</li>{% endif %}
-          {% if has_cost %}<li><svg class="legend-swatch--line" viewBox="0 0 18 10" width="18" height="10"><line x1="1" y1="5" x2="17" y2="5" stroke="#3b3a37" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="5" r="4" fill="#3b3a37" stroke="#fff" stroke-width="1.5"/></svg>Cost ({{ cat.currency }})</li>{% endif %}
+          <li><span class="legend-swatch legend-swatch--bar"></span>{{ tr('grid_import' if cat.key == 'grid' else 'usage') }} ({{ cat.unit }})</li>
+          {% if solar %}<li><span class="legend-swatch legend-swatch--bar legend-swatch--solar"></span>{{ tr('solar') }} ({{ cat.unit }})</li>{% endif %}
+          {% if has_cost %}<li><svg class="legend-swatch--line" viewBox="0 0 18 10" width="18" height="10"><line x1="1" y1="5" x2="17" y2="5" stroke="#3b3a37" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="5" r="4" fill="#3b3a37" stroke="#fff" stroke-width="1.5"/></svg>{{ tr('cost') }} ({{ cat.currency }})</li>{% endif %}
         </ul>
       </div>
       {{ daily_chart(cat, report) }}
     </section>
 
     <footer class="page-footer">
-      <p>Home Energy Report &middot; {{ detail_titles.get(cat.key, cat.label) }} &middot; page {{ loop.index + 1 }} of {{ report.detail_pages | length + 1 }}</p>
+      <p>{{ tr('detail_footer', name=tr('detail.' + cat.key), page=loop.index + 1, pages=report.detail_pages | length + 1) }}</p>
     </footer>
   </div>
   {% endfor %}

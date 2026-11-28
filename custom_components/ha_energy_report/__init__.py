@@ -47,6 +47,7 @@ from .generator import (
     async_notify,
     async_notify_generated,
     output_dir,
+    translator,
 )
 from .statistics import previous_month
 
@@ -71,7 +72,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def handle_generate(call: ServiceCall) -> ServiceResponse:
         entries = hass.config_entries.async_loaded_entries(DOMAIN)
         if not entries:
-            raise ServiceValidationError("Energy Report is not set up")
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_set_up")
         entry: EnergyReportConfigEntry = entries[0]
 
         if ATTR_START_DATE in call.data:
@@ -79,7 +80,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         else:
             start, end = previous_month(dt_util.now().date())
         if start > end:
-            raise ServiceValidationError("start_date must not be after end_date")
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="start_after_end")
 
         generated = await async_generate_report(hass, entry, start, end, trigger="action")
         if call.data[ATTR_NOTIFY]:
@@ -107,7 +108,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: EnergyReportConfigEntry)
 
     schedule = dt_util.parse_time(entry.options.get(CONF_SCHEDULE_TIME, DEFAULT_SCHEDULE_TIME))
     if schedule is None:
-        raise HomeAssistantError(f"Invalid schedule time {entry.options[CONF_SCHEDULE_TIME]!r}")
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="invalid_schedule_time",
+            translation_placeholders={"time": str(entry.options[CONF_SCHEDULE_TIME])},
+        )
 
     @callback
     def _scheduled(_now: datetime) -> None:
@@ -135,11 +140,9 @@ async def _async_monthly_report(hass: HomeAssistant, entry: EnergyReportConfigEn
     except Exception:
         _LOGGER.exception("Generating the monthly energy report failed")
         # Details stay in the log rather than going to (possibly external) notify targets.
+        tr = translator(hass)
         await async_notify(
-            hass,
-            entry,
-            "Energy report failed",
-            f"The report for {start:%B %Y} couldn't be generated. See the Home Assistant log for details.",
+            hass, entry, tr("notify_failed_title"), tr("notify_failed", period=tr.month_year(start))
         )
         return
     await async_notify_generated(hass, entry, generated)
@@ -158,7 +161,7 @@ async def _async_register_panel(hass: HomeAssistant, entry: EnergyReportConfigEn
         hass,
         frontend_url_path=PANEL_URL_PATH,
         webcomponent_name=PANEL_ELEMENT,
-        sidebar_title="Energy Reports",
+        sidebar_title=translator(hass)("sidebar_title"),
         sidebar_icon="mdi:file-chart",
         module_url=f"{PANEL_JS_URL}?v={version}",
         require_admin=entry.options.get(CONF_ADMIN_ONLY, False),

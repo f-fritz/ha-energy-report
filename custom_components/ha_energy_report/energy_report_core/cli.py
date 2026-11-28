@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .aggregate import build_report
 from .demo import demo_daily_data
+from .i18n import SUPPORTED, Translator
 from .flows import add_calculated_flows
 from .parser import load_readings, load_source_totals
 from .render import render_html, render_pdf
@@ -21,13 +22,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Generate a home energy PDF report from a Home Assistant CSV export.")
     parser.add_argument("csv", nargs="?", default="sample_data/energy.csv", help="Path to the HA energy dashboard CSV export")
     parser.add_argument("-o", "--output", default="output/report.pdf", help="Output PDF path")
-    parser.add_argument("--title", default="Energy Report", help="Report title")
+    parser.add_argument("--title", help='Report title (default: "Energy Report", or its translation)')
+    parser.add_argument("--language", default="en", choices=SUPPORTED, help="Report language (default: en)")
     parser.add_argument("--html-only", action="store_true", help="Write HTML instead of PDF (fast preview, no WeasyPrint needed)")
     parser.add_argument(
         "--demo", metavar="YYYY-MM", nargs="?", const="2026-01",
         help="Use synthetic demo data for that month instead of a CSV (default 2026-01)",
     )
     args = parser.parse_args()
+    title = args.title or Translator(args.language)("default_title")
 
     if args.demo is None and not Path(args.csv).exists():
         parser.error(f"{args.csv} not found. Pass a CSV export, or use --demo for synthetic data.")
@@ -36,12 +39,16 @@ def main() -> None:
         year, month = (int(part) for part in args.demo.split("-"))
         start = date(year, month, 1)
         end = date(year, month, monthrange(year, month)[1])
-        report = build_report(demo_daily_data(start, end), title=args.title, period_start=start, period_end=end)
+        report = build_report(
+            demo_daily_data(start, end), title=title, period_start=start, period_end=end, language=args.language
+        )
     else:
         daily = load_readings(args.csv)
         if not any(key.startswith("calculated_") for key in daily):
             daily = add_calculated_flows(daily)
-        report = build_report(daily, title=args.title, source_totals=load_source_totals(args.csv))
+        report = build_report(
+            daily, title=title, source_totals=load_source_totals(args.csv), language=args.language
+        )
 
     if args.html_only:
         out = Path(args.output).with_suffix(".html")

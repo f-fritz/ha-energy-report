@@ -150,6 +150,39 @@ async def test_monthly_schedule_generates_and_notifies(hass: HomeAssistant, setu
     assert "[Open report](/ha-energy-report?report=2026-09)" in notification["message"]
 
 
+async def test_german(hass: HomeAssistant, setup_integration, freezer):
+    """With Home Assistant set to German, the report, the notification, the
+    sidebar title and the default report title are German."""
+    tz = dt_util.get_default_time_zone()
+    hass.config.language = "de"
+    hass.config_entries.async_update_entry(setup_integration, options={**setup_integration.options, "title": "Energy Report"})
+    await hass.async_block_till_done()  # options update reloads the entry
+    assert hass.data[PANELS]["ha-energy-report"].sidebar_title == "Energieberichte"
+
+    freezer.move_to(datetime(2026, 9, 30, 6, 0, 0, tzinfo=tz))
+    await hass.config_entries.async_reload(setup_integration.entry_id)
+    await hass.async_block_till_done()
+    freezer.move_to(datetime(2026, 10, 1, 7, 0, 0, tzinfo=tz))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    html = Path(hass.config.path("energy_reports", "energy_report_2026-09.html")).read_text()
+    assert '<html lang="de">' in html and "<title>Energiebericht</title>" in html
+    assert "1. September – 30. September 2026" in html
+    assert "Strom" in html and "Netzbezug" in html and "90,00 €" in html
+    (notification,) = persistent_notification._async_get_or_create_notifications(hass).values()
+    assert notification["title"] == "Energiebericht: September 2026"
+    assert "Netz 300,0 kWh (90,00 EUR)" in notification["message"]
+    assert "[Bericht öffnen](/ha-energy-report?report=2026-09)" in notification["message"]
+
+
+async def test_errors_are_translated(hass: HomeAssistant, setup_integration):
+    with pytest.raises(HomeAssistantError) as err:
+        await _generate(hass, "2026-09-10", "2026-09-01")
+    assert err.value.translation_key == "start_after_end"
+    assert err.value.translation_domain == DOMAIN
+
+
 async def _generate(hass: HomeAssistant, start: str, end: str) -> dict:
     return await hass.services.async_call(
         DOMAIN, "generate", {"start_date": start, "end_date": end}, blocking=True, return_response=True

@@ -12,6 +12,50 @@ const DOMAIN = "ha_energy_report";
 const API = `${DOMAIN}/reports`; // relative to /api/
 const YEARS_BACK = 5;
 
+// UI texts per language (the panel follows the user's language setting).
+const STRINGS = {
+  en: {
+    title: "Energy Reports",
+    report: "Report",
+    print: "Print",
+    downloadPdf: "Download PDF",
+    newReport: "New report:",
+    month: "Month",
+    year: "Year",
+    generate: "Generate",
+    generateMonthSoFar: "Generate (month so far)",
+    generating: "Generating…",
+    generated: "Generated: {label}",
+    generateFailed: "Generating failed: {error}",
+    adminOnly: "Only administrators can view energy reports.",
+    loadReportsFailed: "Couldn't load the reports ({error}).",
+    noReports: "No reports yet. Pick a month above and press Generate.",
+    loading: "Loading…",
+    loadReportFailed: "Couldn't load the report ({error}).",
+    downloadFailed: "Couldn't download the PDF ({error}).",
+  },
+  de: {
+    title: "Energieberichte",
+    report: "Bericht",
+    print: "Drucken",
+    downloadPdf: "PDF herunterladen",
+    newReport: "Neuer Bericht:",
+    month: "Monat",
+    year: "Jahr",
+    generate: "Erstellen",
+    generateMonthSoFar: "Erstellen (Monat bis heute)",
+    generating: "Wird erstellt …",
+    generated: "Erstellt: {label}",
+    generateFailed: "Erstellen fehlgeschlagen: {error}",
+    adminOnly: "Nur Administratoren dürfen Energieberichte ansehen.",
+    loadReportsFailed: "Die Berichte konnten nicht geladen werden ({error}).",
+    noReports: "Noch keine Berichte. Wähle oben einen Monat und tippe auf Erstellen.",
+    loading: "Wird geladen …",
+    loadReportFailed: "Der Bericht konnte nicht geladen werden ({error}).",
+    downloadFailed: "Das PDF konnte nicht heruntergeladen werden ({error}).",
+  },
+};
+
 class EnergyReportPanel extends HTMLElement {
   constructor() {
     super();
@@ -91,19 +135,19 @@ class EnergyReportPanel extends HTMLElement {
       </style>
       <header>
         <ha-menu-button></ha-menu-button>
-        <h1>Energy Reports</h1>
-        <select id="picker" hidden aria-label="Report"></select>
-        <button id="print" hidden>Print</button>
-        <button id="pdf" hidden>Download PDF</button>
+        <h1 data-i18n="title"></h1>
+        <select id="picker" hidden data-i18n-label="report"></select>
+        <button id="print" hidden data-i18n="print"></button>
+        <button id="pdf" hidden data-i18n="downloadPdf"></button>
       </header>
       <div class="toolbar" id="toolbar" hidden>
-        <label for="month">New report:</label>
-        <select id="month" aria-label="Month"></select>
-        <select id="year" aria-label="Year"></select>
-        <button id="generate" class="primary">Generate</button>
+        <label for="month" data-i18n="newReport"></label>
+        <select id="month" data-i18n-label="month"></select>
+        <select id="year" data-i18n-label="year"></select>
+        <button id="generate" class="primary" data-i18n="generate"></button>
         <span id="status" class="status" role="status"></span>
       </div>
-      <main id="main"><p class="message">Loading…</p></main>
+      <main id="main"></main>
     `;
     const $ = (id) => this.shadowRoot.getElementById(id);
     this._picker = $("picker");
@@ -131,6 +175,8 @@ class EnergyReportPanel extends HTMLElement {
     this._hass = hass;
     this._updateMenuButton();
     if (first) {
+      this._applyTexts();
+      this._showMessage(this._t("loading"));
       this._setUpMonthPicker();
       this._load();
     }
@@ -164,6 +210,20 @@ class EnergyReportPanel extends HTMLElement {
 
   _lang() {
     return this._hass.locale?.language || this._hass.language;
+  }
+
+  // Translated text: "de", "de-DE", ... use German; everything else English.
+  _t(key, values = {}) {
+    const lang = (this._lang() || "en").split("-")[0];
+    const text = (STRINGS[lang] || STRINGS.en)[key] ?? STRINGS.en[key];
+    return text.replace(/\{(\w+)\}/g, (_, name) => values[name] ?? "");
+  }
+
+  _applyTexts() {
+    for (const el of this.shadowRoot.querySelectorAll("[data-i18n]")) el.textContent = this._t(el.dataset.i18n);
+    for (const el of this.shadowRoot.querySelectorAll("[data-i18n-label]")) {
+      el.setAttribute("aria-label", this._t(el.dataset.i18nLabel));
+    }
   }
 
   // Today's date (YYYY-MM-DD) in Home Assistant's time zone, not the browser's.
@@ -212,7 +272,7 @@ class EnergyReportPanel extends HTMLElement {
   _updateGenerateButton() {
     const period = this._chosenPeriod();
     this._generateButton.disabled = !period || this._generating;
-    this._generateButton.textContent = period?.partial ? "Generate (month so far)" : "Generate";
+    this._generateButton.textContent = this._t(period?.partial ? "generateMonthSoFar" : "generate");
   }
 
   async _generate() {
@@ -220,7 +280,7 @@ class EnergyReportPanel extends HTMLElement {
     if (!period) return;
     this._generating = true;
     this._updateGenerateButton();
-    this._setStatus("Generating…");
+    this._setStatus(this._t("generating"));
     try {
       const result = await this._hass.callWS({
         type: "call_service",
@@ -232,9 +292,9 @@ class EnergyReportPanel extends HTMLElement {
       const id = result.response.report_id;
       await this._load(id);
       const report = this._reports?.find((r) => r.id === id);
-      this._setStatus(`Generated: ${report ? this._label(report) : id}`);
+      this._setStatus(this._t("generated", { label: report ? this._label(report) : id }));
     } catch (err) {
-      this._setStatus(`Generating failed: ${err?.message || err?.code || err}`, true);
+      this._setStatus(this._t("generateFailed", { error: err?.message || err?.code || err }), true);
     } finally {
       this._generating = false;
       this._updateGenerateButton();
@@ -255,15 +315,17 @@ class EnergyReportPanel extends HTMLElement {
       this._toolbar.hidden = true;
       this._showMessage(
         err && err.status_code === 401
-          ? "Only administrators can view energy reports."
-          : `Couldn't load the reports (${(err && (err.body?.message || err.error || err.status_code)) || err}).`,
+          ? this._t("adminOnly")
+          : this._t("loadReportsFailed", {
+              error: (err && (err.body?.message || err.error || err.status_code)) || err,
+            }),
       );
       return;
     }
     this._toolbar.hidden = false;
     if (!this._reports.length) {
       this._picker.hidden = true;
-      this._showMessage("No reports yet. Pick a month above and press Generate.");
+      this._showMessage(this._t("noReports"));
       return;
     }
     this._picker.replaceChildren(...this._reports.map((report) => new Option(this._label(report), report.id)));
@@ -299,7 +361,7 @@ class EnergyReportPanel extends HTMLElement {
     this._revokePdf();
     this._printButton.hidden = true;
     this._pdfButton.hidden = !report.pdf;
-    this._showMessage("Loading…");
+    this._showMessage(this._t("loading"));
 
     let html;
     try {
@@ -307,7 +369,7 @@ class EnergyReportPanel extends HTMLElement {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       html = await response.text();
     } catch (err) {
-      if (this._selected === id) this._showMessage(`Couldn't load the report (${err.message}).`);
+      if (this._selected === id) this._showMessage(this._t("loadReportFailed", { error: err.message }));
       return;
     }
     if (this._selected !== id) return; // another report was picked meanwhile
@@ -354,7 +416,7 @@ class EnergyReportPanel extends HTMLElement {
         this._pdfUrl = URL.createObjectURL(await response.blob());
       }
     } catch (err) {
-      alert(`Couldn't download the PDF (${err.message}).`);
+      alert(this._t("downloadFailed", { error: err.message }));
       return;
     }
     const link = document.createElement("a");

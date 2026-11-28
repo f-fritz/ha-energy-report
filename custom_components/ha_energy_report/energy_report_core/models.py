@@ -14,9 +14,11 @@ type DailyData = dict[str, dict[date, float]]
 class WeekBucket:
     """One calendar week's total within the report period."""
 
-    label: str  # e.g. "Jul 6-12"
+    label: str  # e.g. "Jul 6-12" (English; the template formats start/end per language)
     total: float
     is_partial: bool = False
+    start: date | None = None
+    end: date | None = None
 
 
 @dataclass
@@ -69,3 +71,4 @@ class ReportData:
     categories: list[CategorySummary]
     # Categories that get their own detail page, in page order.
     detail_pages: list[CategorySummary] = field(default_factory=list)
+    language: str = "en"  # "en" or "de", see i18n.py

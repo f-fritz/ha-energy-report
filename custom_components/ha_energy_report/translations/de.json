@@ -1,0 +1,91 @@
+{
+  "config": {
+    "abort": {
+      "single_instance_allowed": "Energiebericht ist bereits eingerichtet."
+    },
+    "step": {
+      "user": {
+        "title": "Energiebericht",
+        "description": "Erstellt am 1. jedes Monats einen Bericht aus deinem Energie-Dashboard für den Vormonat. Die Berichte erscheinen auf der neuen Seite Energieberichte in der Seitenleiste.",
+        "data": {
+          "title": "Berichtstitel",
+          "schedule_time": "Uhrzeit des Monatsberichts",
+          "notify_services": "Benachrichtigen, wenn der Monatsbericht fertig ist",
+          "admin_only": "Nur Administratoren dürfen Berichte ansehen"
+        },
+        "data_description": {
+          "title": "Wird in der Kopfzeile des Berichts angezeigt. Bleibt der Standardtitel „Energy Report“ stehen, erscheint er im Bericht in der Sprache von Home Assistant.",
+          "schedule_time": "Wann der Bericht am 1. jedes Monats erstellt wird.",
+          "notify_services": "Benachrichtigungsaktionen, die eine Zusammenfassung und einen Link zum Bericht erhalten, z. B. mobile_app_dein_telefon oder persistent_notification. Zum Öffnen des Links ist eine Anmeldung bei Home Assistant nötig. Leer lassen für keine Benachrichtigung.",
+          "admin_only": "Blendet die Seite Energieberichte für Benutzer ohne Administratorrechte aus und sperrt deren Zugriff auf die Berichtsdateien."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Optionen für den Energiebericht",
+        "data": {
+          "title": "Berichtstitel",
+          "schedule_time": "Uhrzeit des Monatsberichts",
+          "notify_services": "Benachrichtigen, wenn der Monatsbericht fertig ist",
+          "admin_only": "Nur Administratoren dürfen Berichte ansehen"
+        },
+        "data_description": {
+          "title": "Wird in der Kopfzeile des Berichts angezeigt. Bleibt der Standardtitel „Energy Report“ stehen, erscheint er im Bericht in der Sprache von Home Assistant.",
+          "schedule_time": "Wann der Bericht am 1. jedes Monats erstellt wird.",
+          "notify_services": "Benachrichtigungsaktionen, die eine Zusammenfassung und einen Link zum Bericht erhalten, z. B. mobile_app_dein_telefon oder persistent_notification. Zum Öffnen des Links ist eine Anmeldung bei Home Assistant nötig. Leer lassen für keine Benachrichtigung.",
+          "admin_only": "Blendet die Seite Energieberichte für Benutzer ohne Administratorrechte aus und sperrt deren Zugriff auf die Berichtsdateien."
+        }
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "generate_last_month": {
+        "name": "Bericht für den letzten Monat erstellen"
+      }
+    }
+  },
+  "services": {
+    "generate": {
+      "name": "Bericht erstellen",
+      "description": "Erstellt sofort einen Energiebericht. Ohne Datumsangaben deckt er den vorherigen Kalendermonat ab.",
+      "fields": {
+        "start_date": {
+          "name": "Startdatum",
+          "description": "Erster Tag des Berichts (einschließlich). Erfordert ein Enddatum."
+        },
+        "end_date": {
+          "name": "Enddatum",
+          "description": "Letzter Tag des Berichts (einschließlich). Erfordert ein Startdatum."
+        },
+        "notify": {
+          "name": "Benachrichtigen",
+          "description": "Zusätzlich die für den Monatsbericht eingerichtete Benachrichtigung senden."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_set_up": {
+      "message": "Energiebericht ist nicht eingerichtet."
+    },
+    "start_after_end": {
+      "message": "Das Startdatum darf nicht nach dem Enddatum liegen."
+    },
+    "invalid_schedule_time": {
+      "message": "Ungültige Uhrzeit für den Monatsbericht: {time}"
+    },
+    "no_energy_sources": {
+      "message": "Im Energie-Dashboard sind keine Quellen eingerichtet."
+    },
+    "no_energy_sensors": {
+      "message": "In der Konfiguration des Energie-Dashboards wurden keine Sensoren gefunden."
+    },
+    "generate_failed": {
+      "message": "Der Energiebericht konnte nicht erstellt werden: {error}"
+    }
+  }
+}

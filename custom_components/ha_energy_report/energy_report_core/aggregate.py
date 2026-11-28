@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from itertools import groupby
 
+from .i18n import normalize_language
 from .models import CategorySummary, DailyData, DailyPoint, ReportData, SourceTotal, WeekBucket
 
 CURRENCY = "EUR"
@@ -63,7 +64,9 @@ def _week_buckets(series: dict[date, float], period_start: date, period_end: dat
         sunday = monday + timedelta(days=6)
         is_partial = monday < period_start or sunday > period_end
         label = f"{start.strftime('%b %-d')}–{end.strftime('%-d')}" if start.month == end.month else f"{start.strftime('%b %-d')}–{end.strftime('%b %-d')}"
-        buckets.append(WeekBucket(label=label, total=sum(series[d] for d in days), is_partial=is_partial))
+        buckets.append(
+            WeekBucket(label=label, total=sum(series[d] for d in days), is_partial=is_partial, start=start, end=end)
+        )
     return buckets
 
 
@@ -163,6 +166,7 @@ def build_report(
     unit_overrides: dict[str, str] | None = None,
     source_totals: dict[str, list[tuple[str, float]]] | None = None,
     generated_at: datetime | None = None,
+    language: str = "en",
 ) -> ReportData:
     """Build the report for `period_start`..`period_end` (inclusive).
 
@@ -197,4 +201,5 @@ def build_report(
             by_key[key] for key in DETAIL_PAGE_KEYS
             if key in by_key and any(p.usage is not None for p in by_key[key].days)
         ],
+        language=normalize_language(language),
     )

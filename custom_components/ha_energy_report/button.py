@@ -13,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
-from .generator import EnergyReportConfigEntry, async_generate_report
+from .generator import EnergyReportConfigEntry, async_generate_report, translator
 from .statistics import previous_month
 
 _LOGGER = logging.getLogger(__name__)
@@ -47,20 +47,25 @@ class GenerateReportButton(ButtonEntity):
         """Generate last month's report and report the outcome as a notification
         (pressing a button in the UI gives no other feedback)."""
         start, end = previous_month(dt_util.now().date())
+        tr = translator(self.hass)
         try:
             generated = await async_generate_report(self.hass, self._entry, start, end, trigger="button")
         except Exception as err:
             _LOGGER.exception("Generating the energy report failed")
             persistent_notification.async_create(
                 self.hass,
-                f"The report for {start:%B %Y} couldn't be generated: {err}",
-                "Energy report failed",
+                tr("notify_failed_error", period=tr.month_year(start), error=err),
+                tr("notify_failed_title"),
                 NOTIFICATION_ID,
             )
-            raise HomeAssistantError(f"Generating the energy report failed: {err}") from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="generate_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
         persistent_notification.async_create(
             self.hass,
-            f"The report for {generated.period_label} is ready.\n\n[Open report]({generated.url})",
-            "Energy report generated",
+            f"{tr('notify_generated', period=generated.period_label)}\n\n[{tr('notify_open')}]({generated.url})",
+            tr("notify_generated_title"),
             NOTIFICATION_ID,
         )

@@ -11,7 +11,7 @@ import math
 
 from markupsafe import Markup, escape
 
-from .fmt import currency_symbol, fmt_money, fmt_number
+from .i18n import Translator
 from .models import DailyPoint
 
 WIDTH, HEIGHT = 760, 270
@@ -54,10 +54,10 @@ def _integer_step(maximum: float) -> int:
     return int(step)
 
 
-def _tick_label(value: float, decimals: int) -> str:
+def _tick_label(value: float, decimals: int, tr: Translator) -> str:
     if value >= 10_000:
-        return f"{value / 1000:,.0f}K"
-    return fmt_number(value, decimals)
+        return f"{tr.number(value / 1000, 0)}K"
+    return tr.number(value, decimals)
 
 
 def _bar_path(x: float, y: float, width: float, height: float, radius: float) -> str:
@@ -81,6 +81,7 @@ def daily_usage_cost_chart(
     stacked_color: str = "#eda100",
     stacked_label: str = "",
     cost_tick_step: int | None = None,
+    tr: Translator | None = None,
 ) -> Markup:
     """Columns for usage per day (left axis), line + dots for cost per day (right axis).
 
@@ -92,6 +93,7 @@ def daily_usage_cost_chart(
     whole currency unit), unless the labels would then be closer than
     MIN_TICK_GAP pixels; otherwise a round step is picked automatically.
     """
+    tr = tr or Translator()
     n = len(days)
     if not n:
         return Markup("")
@@ -138,7 +140,7 @@ def daily_usage_cost_chart(
 
     parts: list[str] = [
         f'<svg class="daily-chart" viewBox="0 0 {WIDTH} {HEIGHT}" width="{WIDTH}" height="{HEIGHT}" xmlns="http://www.w3.org/2000/svg" '
-        f'role="img" aria-label="Usage and cost per day" font-family="system-ui, -apple-system, Segoe UI, sans-serif">'
+        f'role="img" aria-label="{escape(tr('chart_aria'))}" font-family="system-ui, -apple-system, Segoe UI, sans-serif">'
     ]
 
     # Gridlines and both axes' tick labels.
@@ -151,7 +153,7 @@ def daily_usage_cost_chart(
         )
         parts.append(
             f'<text x="{MARGIN_LEFT - 8}" y="{y + 3:.2f}" text-anchor="end" font-size="10" fill="{AXIS_TEXT}">'
-            f"{escape(_tick_label(i * u_step, u_dec))}</text>"
+            f"{escape(_tick_label(i * u_step, u_dec, tr))}</text>"
         )
     # Cost ticks at whole currency units. The cost scale follows the average
     # price, so they generally sit between the gridlines: each gets a short
@@ -166,7 +168,7 @@ def daily_usage_cost_chart(
             parts.append(f'<line x1="{right}" x2="{right + 4}" y1="{y:.2f}" y2="{y:.2f}" stroke="{AXIS_TEXT}" stroke-width="1"/>')
             parts.append(
                 f'<text x="{right + 8}" y="{y + 3:.2f}" font-size="10" fill="{AXIS_TEXT}">'
-                f"{escape(fmt_money(k, currency, 0))}</text>"
+                f"{escape(tr.money(k, currency, 0))}</text>"
             )
     # Axis titles above the tick columns.
     parts.append(
@@ -176,7 +178,7 @@ def daily_usage_cost_chart(
     if has_cost:
         parts.append(
             f'<text x="{WIDTH - MARGIN_RIGHT + 8}" y="{MARGIN_TOP - 12}" font-size="10" '
-            f'font-weight="600" fill="#52514e">{escape(currency_symbol(currency).strip())}</text>'
+            f'font-weight="600" fill="#52514e">{escape(tr.currency_symbol(currency))}</text>'
         )
 
     # X labels: every day for a month, thinned out for longer custom ranges.
@@ -184,7 +186,7 @@ def daily_usage_cost_chart(
     for i, p in enumerate(days):
         if i % label_every:
             continue
-        label = p.day.strftime("%b %-d") if (p.day.day == 1 and i) else p.day.strftime("%-d")
+        label = tr.short_date(p.day) if (p.day.day == 1 and i) else str(p.day.day)
         weekend = p.day.weekday() >= 5
         parts.append(
             f'<text x="{x_center(i):.2f}" y="{baseline + 15}" text-anchor="middle" font-size="9" '
@@ -240,12 +242,12 @@ def daily_usage_cost_chart(
 
     # Hover targets: one full-height column per day.
     for i, p in enumerate(days):
-        tip = p.day.strftime("%a, %b %-d") + ": "
-        tip += f"{fmt_number(p.usage, decimals)} {unit}" if p.usage is not None else "no data"
+        tip = tr.weekday_date(p.day) + ": "
+        tip += f"{tr.number(p.usage, decimals)} {unit}" if p.usage is not None else tr("no_data")
         if p.cost is not None:
-            tip += f" · {fmt_money(p.cost, currency)}"
+            tip += f" · {tr.money(p.cost, currency)}"
         if stacked is not None and stacked[i] is not None:
-            tip += f" · {stacked_label or 'plus'} {fmt_number(stacked[i], decimals)} {unit}"
+            tip += f" · {stacked_label or '+'} {tr.number(stacked[i], decimals)} {unit}"
         parts.append(
             f'<rect class="daily-chart-hit" x="{MARGIN_LEFT + slot * i:.2f}" y="{MARGIN_TOP}" '
             f'width="{slot:.2f}" height="{plot_h}" fill="transparent"><title>{escape(tip)}</title></rect>'

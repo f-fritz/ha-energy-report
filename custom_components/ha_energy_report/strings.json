@@ -14,7 +14,7 @@
           "admin_only": "Only administrators can view reports"
         },
         "data_description": {
-          "title": "Shown in the report header.",
+          "title": "Shown in the report header. If left at the default “Energy Report”, the report shows it in Home Assistant's language.",
           "schedule_time": "When to generate the report on the 1st of each month.",
           "notify_services": "Notify actions to send a summary and a link to the report, e.g. mobile_app_your_phone or persistent_notification. Opening the link requires logging in to Home Assistant. Leave empty for no notification.",
           "admin_only": "Hides the Energy Reports page from non-admin users and blocks their access to the report files."
@@ -33,7 +33,7 @@
           "admin_only": "Only administrators can view reports"
         },
         "data_description": {
-          "title": "Shown in the report header.",
+          "title": "Shown in the report header. If left at the default “Energy Report”, the report shows it in Home Assistant's language.",
           "schedule_time": "When to generate the report on the 1st of each month.",
           "notify_services": "Notify actions to send a summary and a link to the report, e.g. mobile_app_your_phone or persistent_notification. Opening the link requires logging in to Home Assistant. Leave empty for no notification.",
           "admin_only": "Hides the Energy Reports page from non-admin users and blocks their access to the report files."
@@ -66,6 +66,26 @@
           "description": "Also send the notification configured for the monthly report."
         }
       }
+    }
+  },
+  "exceptions": {
+    "not_set_up": {
+      "message": "Energy Report is not set up."
+    },
+    "start_after_end": {
+      "message": "The start date must not be after the end date."
+    },
+    "invalid_schedule_time": {
+      "message": "Invalid time for the monthly report: {time}"
+    },
+    "no_energy_sources": {
+      "message": "The energy dashboard has no sources configured."
+    },
+    "no_energy_sensors": {
+      "message": "No sensors found in the energy dashboard configuration."
+    },
+    "generate_failed": {
+      "message": "Generating the energy report failed: {error}"
     }
   }
 }

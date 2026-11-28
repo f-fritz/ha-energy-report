@@ -11,7 +11,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from markupsafe import Markup
 
 from .charts import daily_usage_cost_chart
-from .fmt import fmt_money, fmt_number
+from .i18n import Translator
 from .models import CategorySummary, ReportData
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
@@ -45,13 +45,15 @@ def solar_companion(cat: CategorySummary, report: ReportData) -> CategorySummary
 
 def _daily_chart(cat: CategorySummary, report: ReportData) -> Markup:
     solar = solar_companion(cat, report)
+    tr = Translator(report.language)
     return daily_usage_cost_chart(
         cat.days, unit=cat.unit, decimals=cat.decimals, currency=cat.currency,
         color=CATEGORY_COLORS.get(cat.key, "#52514e"),
         stacked=[p.usage for p in solar.days] if solar else None,
         stacked_color=CATEGORY_COLORS["solar"],
-        stacked_label="solar",
+        stacked_label=tr("tooltip_solar"),
         cost_tick_step=1 if cat.key == "grid" else None,  # a tick per whole euro
+        tr=tr,
     )
 
 
@@ -61,8 +63,10 @@ def render_html(report: ReportData) -> str:
         loader=FileSystemLoader(str(TEMPLATES_DIR)),
         autoescape=select_autoescape(["html", "j2"]),
     )
-    env.filters["number"] = fmt_number
-    env.filters["money"] = fmt_money
+    tr = Translator(report.language)
+    env.filters["number"] = tr.number
+    env.filters["money"] = tr.money
+    env.globals["tr"] = tr
     env.globals["daily_chart"] = _daily_chart
     env.globals["solar_companion"] = solar_companion
     template = env.get_template("report.html.j2")

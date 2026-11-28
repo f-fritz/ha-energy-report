@@ -206,3 +206,44 @@ def test_forced_cost_step_falls_back_when_labels_would_collide(demo_report):
     svg = str(daily_usage_cost_chart(pricey, unit="kWh", decimals=1, currency="EUR", color="#000", cost_tick_step=1))
     labels = [int(v) for v in re.findall(r">€(\d+)</text>", svg)]
     assert labels[1] - labels[0] > 1
+
+
+# ---------- German ----------
+
+from datetime import datetime  # noqa: E402
+
+from energy_report_core.i18n import STRINGS, Translator, normalize_language  # noqa: E402
+
+
+def test_languages_have_the_same_texts():
+    assert STRINGS["de"].keys() == STRINGS["en"].keys()
+
+
+@pytest.mark.parametrize(("raw", "lang"), [("de", "de"), ("de-DE", "de"), ("de_AT", "de"), ("fr", "en"), (None, "en")])
+def test_normalize_language(raw, lang):
+    assert normalize_language(raw) == lang
+
+
+def test_german_formats():
+    de, en = Translator("de"), Translator("en")
+    assert (de.number(1234.5), en.number(1234.5)) == ("1.234,5", "1,234.5")
+    assert (de.money(89.2, "EUR"), en.money(89.2, "EUR")) == ("89,20 €", "€89.20")
+    jan1, jan31 = date(2026, 1, 1), date(2026, 1, 31)
+    assert de.date_range(jan1, jan31) == "1. Januar – 31. Januar 2026"
+    assert en.date_range(jan1, jan31) == "January 1 – January 31, 2026"
+    assert de.date_range(date(2025, 12, 15), date(2026, 1, 14)) == "15. Dezember 2025 – 14. Januar 2026"
+    assert de.weekday_date(date(2026, 1, 17)) == "Sa., 17. Jan."
+    assert de.date_time(datetime(2026, 11, 28, 7, 5)) == "28.11.2026, 07:05"
+    assert de.period_label(date(2026, 3, 1), date(2026, 3, 31), True) == "März 2026"
+
+
+def test_german_report_has_no_english_left():
+    report = build_report(demo_daily_data(*JAN), "Energiebericht", *JAN, language="de")
+    html = render_html(report)
+    assert '<html lang="de">' in html
+    for text in ("Strom", "Netzbezug", "Kosten pro Tag", "Höchster Tag", "Seite 2 von 4", "Ø", "1. Januar – 31. Januar 2026", "Sa., "):
+        assert text in html, text
+    visible = re.sub(r"<style>.*?</style>|<[^>]+>", " ", html, flags=re.S)
+    english = ("Generated", "Electricity", "Usage", "Cost", "Highest", "per day", "page ", "exported", "self-consumed", "avg ", "no data")
+    assert not [w for w in english if w in visible]
+    assert re.search(r"\d+,\d{2} €", html) and "€" + "0" not in visible  # "89,20 €", never "€89.20"

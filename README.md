@@ -57,6 +57,18 @@ generated before version 0.5.0 only have the overview page: generate the
 month again (Energy Reports page or the `ha_energy_report.generate` action)
 to add the detail pages.
 
+## Languages
+
+English and German. The report and the notifications follow Home
+Assistant's language (**Settings → System → General**), including number and
+date formats (`1.234,5 kWh`, `89,20 €`, `1. Januar – 31. Januar 2026`). The
+Energy Reports page follows each user's own language setting. Any other
+language falls back to English. A report keeps the language it was generated
+in; generate it again after changing the language.
+
+The setup and options dialogs, the action, the button and error messages use
+Home Assistant's regular translations (`translations/en.json`, `de.json`).
+
 ## Viewing reports and access
 
 Reports are viewed on the **Energy Reports** sidebar page
@@ -85,7 +97,7 @@ Report**. The energy dashboard must already be configured.
 
 | Option | Default | Description |
 |---|---|---|
-| Report title | `Energy Report` | Shown in the report header |
+| Report title | `Energy Report` | Shown in the report header. Left at the default, it's shown translated (e.g. *Energiebericht*) |
 | Time of the monthly report | `07:00` | When the report runs on the 1st (anything after ~00:15 sees the complete previous month) |
 | Notify when the monthly report is ready | none | Notify actions to message, e.g. `mobile_app_pixel_8`, `persistent_notification`. Companion-app notifications open the report page when tapped |
 | Only administrators can view reports | off | Hide the Energy Reports page from non-admin users and block their access to the report files |
@@ -136,6 +148,7 @@ on macOS, WeasyPrint also needs `brew install pango gdk-pixbuf`.
 uv sync --extra pdf
 uv run energy-report --demo             # -> output/report.pdf from synthetic data (January 2026)
 uv run energy-report --demo 2026-07 --html-only   # synthetic data for another month, HTML only
+uv run energy-report --demo --language de          # the German report
 uv run energy-report                    # -> output/report.pdf from sample_data/energy.csv
 uv run energy-report --html-only        # -> output/report.html, no WeasyPrint needed
 uv run energy-report path/to/export.csv -o output/report.pdf --title "Home Energy Report"
@@ -175,7 +188,8 @@ custom_components/ha_energy_report/
   frontend/panel.js                sidebar panel (plain web component, no build step)
   energy_report_core/              HA-independent: aggregate.py · flows.py ·
                                    render.py · charts.py (SVG) · models.py ·
-                                   parser.py (CSV) · demo.py (synthetic data) · cli.py
+                                   parser.py (CSV) · demo.py (synthetic data) ·
+                                   i18n.py (report texts, en/de) · cli.py
     templates/                     report.html.j2 · styles.css · icons/
 sample_data/                       your own HA export (gitignored: real household data)
 tests/core, tests/integration

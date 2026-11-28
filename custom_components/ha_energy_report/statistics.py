@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
+from .const import DOMAIN
 from .energy_report_core.flows import add_calculated_flows
 from .energy_report_core.models import DailyData
 
@@ -116,12 +117,12 @@ async def async_load_energy_data(hass: HomeAssistant, period_start: date, period
     `calculated_*` flows added, plus unit overrides and per-meter totals."""
     prefs = (await async_get_manager(hass)).data
     if not prefs or not prefs.get("energy_sources"):
-        raise HomeAssistantError("The energy dashboard has no sources configured")
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_energy_sources")
 
     cost_sensors: dict[str, str] = hass.data.get(ENERGY_DOMAIN, {}).get("cost_sensors", {})
     sources = energy_sources(prefs, cost_sensors)
     if not sources:
-        raise HomeAssistantError("No sensors found in the energy dashboard configuration")
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_energy_sensors")
 
     start = dt_util.start_of_local_day(period_start)
     end = dt_util.start_of_local_day(period_end + timedelta(days=1))

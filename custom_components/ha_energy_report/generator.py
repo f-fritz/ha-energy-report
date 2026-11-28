@@ -24,10 +24,12 @@ from .const import (
     EVENT_REPORT_GENERATED,
     FILE_PREFIX,
     OUTPUT_DIR,
+    DOMAIN,
     PANEL_URL_PATH,
     REPORT_ID_RE,
 )
 from .energy_report_core.aggregate import build_report
+from .energy_report_core.i18n import Translator
 from .energy_report_core.models import ReportData
 from .energy_report_core.render import pdf_support_error, render_html, render_pdf_bytes
 from .statistics import async_load_energy_data
@@ -59,9 +61,7 @@ class GeneratedReport:
     @property
     def period_label(self) -> str:
         start, end = self.report.period_start, self.report.period_end
-        if _is_full_month(start, end):
-            return start.strftime("%B %Y")
-        return f"{start.isoformat()} – {end.isoformat()}"
+        return Translator(self.report.language).period_label(start, end, _is_full_month(start, end))
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -73,6 +73,17 @@ class GeneratedReport:
             "html_path": str(self.html_path),
             "pdf_path": str(self.pdf_path) if self.pdf_path else None,
         }
+
+
+def translator(hass: HomeAssistant) -> Translator:
+    """Reports and notifications follow Home Assistant's system language."""
+    return Translator(hass.config.language)
+
+
+def report_title(hass: HomeAssistant, entry: EnergyReportConfigEntry) -> str:
+    """The configured title; the untouched default is shown in the report's language."""
+    title = entry.options.get(CONF_TITLE, DEFAULT_TITLE)
+    return translator(hass)("default_title") if title == DEFAULT_TITLE else title
 
 
 def _is_full_month(start: date, end: date) -> bool:
@@ -99,20 +110,21 @@ async def async_generate_report(
 ) -> GeneratedReport:
     """Build the report for the period and write it to the output folder."""
     if period_start > period_end:
-        raise HomeAssistantError("The report's start date must not be after its end date")
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="start_after_end")
 
     runtime = entry.runtime_data
     async with runtime.lock:
         energy = await async_load_energy_data(hass, period_start, period_end)
         report = build_report(
             energy.daily,
-            entry.options.get(CONF_TITLE, DEFAULT_TITLE),
+            report_title(hass, entry),
             period_start,
             period_end,
             currency=hass.config.currency,
             unit_overrides=energy.unit_overrides,
             source_totals=energy.source_totals,
             generated_at=dt_util.now(),
+            language=hass.config.language,
         )
         rid = report_id(period_start, period_end)
         directory = output_dir(hass)
@@ -187,13 +199,14 @@ async def async_check_pdf_support(hass: HomeAssistant) -> str | None:
 
 
 def _summary(report: ReportData) -> str:
+    tr = Translator(report.language)
     parts = []
     for cat in report.categories:
         if not cat.total_consumption:
             continue
-        text = f"{cat.label} {cat.total_consumption:,.{cat.decimals}f} {cat.unit}"
+        text = f"{tr('category.' + cat.key)} {tr.number(cat.total_consumption, cat.decimals)} {cat.unit}"
         if cat.total_cost:
-            text += f" ({cat.total_cost:,.2f} {cat.currency})"
+            text += f" ({tr.number(cat.total_cost, 2)} {cat.currency})"
         parts.append(text)
     return " · ".join(parts)
 
@@ -219,7 +232,7 @@ async def async_notify(
             continue
         data: dict[str, Any] = {"title": title, "message": message}
         if url and service == "persistent_notification":
-            data["message"] = f"{message}\n\n[Open report]({url})"
+            data["message"] = f"{message}\n\n[{translator(hass)('notify_open')}]({url})"
         elif url and service.startswith("mobile_app_"):
             # The companion app opens relative URLs against the HA instance:
             # `url` on iOS, `clickAction` on Android.
@@ -233,10 +246,11 @@ async def async_notify(
 
 
 async def async_notify_generated(hass: HomeAssistant, entry: EnergyReportConfigEntry, generated: GeneratedReport) -> None:
+    tr = Translator(generated.report.language)
     await async_notify(
         hass,
         entry,
-        f"Energy report: {generated.period_label}",
-        _summary(generated.report) or "The report is ready.",
+        tr("notify_title", period=generated.period_label),
+        _summary(generated.report) or tr("notify_ready"),
         generated.url,
     )
