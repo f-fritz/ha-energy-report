@@ -63,6 +63,42 @@ async def test_generate_action_defaults_to_previous_month(hass: HomeAssistant, s
     assert not persistent_notification._async_get_or_create_notifications(hass)
 
 
+async def test_month_so_far_reports_are_replaced(hass: HomeAssistant, setup_integration):
+    """A newer month-so-far run, then the complete month, replaces earlier
+    month-so-far reports of that month; other ranges stay."""
+    directory = Path(hass.config.path("energy_reports"))
+
+    async def generate(start: str, end: str) -> None:
+        await hass.services.async_call(
+            DOMAIN, "generate", {"start_date": start, "end_date": end}, blocking=True, return_response=True
+        )
+
+    def reports() -> set[str]:
+        return {p.name for p in directory.glob("energy_report_*.html")}
+
+    await generate("2026-09-07", "2026-09-13")  # custom range: never replaced
+    await generate("2026-09-01", "2026-09-10")
+    await generate("2026-09-01", "2026-09-20")
+    assert reports() == {"energy_report_2026-09-07_2026-09-13.html", "energy_report_2026-09-01_2026-09-20.html"}
+
+    # An earlier end date doesn't remove a report that reaches further.
+    await generate("2026-09-01", "2026-09-05")
+    assert "energy_report_2026-09-01_2026-09-20.html" in reports()
+
+    await generate("2026-09-01", "2026-09-30")
+    assert reports() == {"energy_report_2026-09-07_2026-09-13.html", "energy_report_2026-09.html"}
+
+
+def test_superseded_ids_only_touch_the_same_month():
+    from datetime import date
+
+    from custom_components.ha_energy_report.generator import superseded_ids
+
+    existing = ["2026-09", "2026-09-01_2026-09-10", "2026-10-01_2026-10-03", "2026-09-07_2026-09-13", "2026-09-01_bogus"]
+    assert superseded_ids(existing, date(2026, 9, 1), date(2026, 9, 30)) == ["2026-09-01_2026-09-10"]
+    assert superseded_ids(existing, date(2026, 9, 2), date(2026, 9, 30)) == []
+
+
 async def test_generate_action_custom_period(hass: HomeAssistant, setup_integration):
     response = await hass.services.async_call(
         DOMAIN,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from calendar import monthrange
 from dataclasses import dataclass, field
 from datetime import date
@@ -24,6 +25,7 @@ from .const import (
     FILE_PREFIX,
     OUTPUT_DIR,
     PANEL_URL_PATH,
+    REPORT_ID_RE,
 )
 from .energy_report_core.aggregate import build_report
 from .energy_report_core.models import ReportData
@@ -118,11 +120,47 @@ async def async_generate_report(
         pdf_path = directory / f"{FILE_PREFIX}{rid}.pdf" if runtime.pdf_error is None else None
         if not await hass.async_add_executor_job(_render_and_write, report, html_path, pdf_path):
             pdf_path = None
+        await hass.async_add_executor_job(_remove_superseded, directory, period_start, period_end)
 
     generated = GeneratedReport(report=report, report_id=rid, html_path=html_path, pdf_path=pdf_path)
     hass.bus.async_fire(EVENT_REPORT_GENERATED, {**generated.as_dict(), "trigger": trigger})
     _LOGGER.info("Generated energy report for %s: %s", generated.period_label, html_path)
     return generated
+
+
+def superseded_ids(existing: list[str], period_start: date, period_end: date) -> list[str]:
+    """Report ids made obsolete by a new report for `period_start`..`period_end`.
+
+    A month-so-far report (e.g. `2026-11-01_2026-11-28`) is superseded by any
+    later report of the same month that also starts on the 1st and reaches at
+    least as far: a newer month-so-far run, or the complete month (`2026-11`).
+    Other custom ranges are left alone.
+    """
+    if period_start.day != 1:
+        return []
+    new_id = report_id(period_start, period_end)
+    prefix = f"{period_start:%Y-%m}-01_"
+    obsolete = []
+    for rid in existing:
+        if rid == new_id or not rid.startswith(prefix) or not re.fullmatch(REPORT_ID_RE, rid):
+            continue
+        old_end = date.fromisoformat(rid.split("_")[1])
+        if old_end.year == period_start.year and old_end.month == period_start.month and old_end <= period_end:
+            obsolete.append(rid)
+    return obsolete
+
+
+def _remove_superseded(directory: Path, period_start: date, period_end: date) -> None:
+    existing = {
+        path.name.removeprefix(FILE_PREFIX).rsplit(".", 1)[0]: path
+        for path in directory.glob(f"{FILE_PREFIX}*.*")
+    }
+    for rid in superseded_ids(list(existing), period_start, period_end):
+        for ext in ("html", "pdf"):
+            path = directory / f"{FILE_PREFIX}{rid}.{ext}"
+            if path.is_file():
+                path.unlink()
+                _LOGGER.debug("Removed superseded energy report %s", path.name)
 
 
 def _render_and_write(report: ReportData, html_path: Path, pdf_path: Path | None) -> bool:

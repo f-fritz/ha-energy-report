@@ -96,7 +96,10 @@ All options can be changed later from the integration's **Configure** button.
 
 - **Energy Reports page:** choose month and year and press **Generate**. For
   the current month it generates the month so far. The new report opens when
-  it's ready.
+  it's ready. A month-so-far report is replaced when you generate that month
+  again later, and when the complete month's report is generated (e.g. by
+  the monthly run on the 1st), so there's one report per month. Other custom
+  ranges (e.g. the 7th to the 13th) are kept.
 - **Button:** `button.energy_report_generate_last_month_s_report` generates the
   previous month. Pressing it posts a Home Assistant notification (bell icon)
   with a link to the report, or the error if it failed.
