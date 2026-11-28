@@ -79,19 +79,12 @@ def daily_usage_cost_chart(
     stacked: list[float | None] | None = None,
     stacked_color: str = "#eda100",
     stacked_label: str = "",
-    cost_on_usage: bool = False,
 ) -> Markup:
     """Columns for usage per day (left axis), line + dots for cost per day (right axis).
 
     `stacked` (one value per day, same unit, e.g. solar production on top of
     grid import) adds a segment on top of each usage column. The cost belongs
-    to the usage segment only.
-
-    With `cost_on_usage`, every cost dot sits exactly on top of its usage
-    segment: the right axis is the left one times the period's average price,
-    and the exact cost is in the tooltip. Without it, cost is plotted on that
-    same axis, so a dot sits on top at the average price, above it on pricier
-    days and below it on cheaper ones.
+    to the usage segment only, so the stack doesn't affect the cost scale.
     """
     n = len(days)
     if not n:
@@ -117,9 +110,8 @@ def daily_usage_cost_chart(
     # with cost), cost gets its own round scale.
     costed_usage = sum(p.usage or 0.0 for p in days if p.cost is not None)
     avg_price = sum(cost_values) / costed_usage if has_cost and costed_usage > 0 else None
-    pinned = cost_on_usage and avg_price is not None
     top = max(u + s for u, s in zip(usage_values, stacked_values))
-    if avg_price and not pinned:
+    if avg_price:
         top = max(top, max(cost_values) / avg_price)  # pricey days must fit too
     u_step = _nice_step(top)
     u_max = u_step * TICKS
@@ -137,9 +129,6 @@ def daily_usage_cost_chart(
 
     def x_center(i: int) -> float:
         return MARGIN_LEFT + slot * (i + 0.5)
-
-    def y_dot(p: DailyPoint) -> float:
-        return y_usage(p.usage or 0.0) if pinned else y_cost(p.cost or 0.0)
 
     parts: list[str] = [
         f'<svg class="daily-chart" viewBox="0 0 {WIDTH} {HEIGHT}" width="{WIDTH}" height="{HEIGHT}" xmlns="http://www.w3.org/2000/svg" '
@@ -177,12 +166,9 @@ def daily_usage_cost_chart(
         f'font-weight="600" fill="#52514e">{escape(unit)}</text>'
     )
     if has_cost:
-        title = currency_symbol(currency).strip()
-        if pinned:
-            title += f" at avg {fmt_money(avg_price, currency)}/{unit}"
         parts.append(
-            f'<text x="{WIDTH - 4}" y="{MARGIN_TOP - 12}" text-anchor="end" font-size="10" '
-            f'font-weight="600" fill="#52514e">{escape(title)}</text>'
+            f'<text x="{WIDTH - MARGIN_RIGHT + 8}" y="{MARGIN_TOP - 12}" font-size="10" '
+            f'font-weight="600" fill="#52514e">{escape(currency_symbol(currency).strip())}</text>'
         )
 
     # X labels: every day for a month, thinned out for longer custom ranges.
@@ -227,7 +213,7 @@ def daily_usage_cost_chart(
                     segments.append(segment)
                 segment = []
                 continue
-            segment.append(f"{x_center(i):.2f},{y_dot(p):.2f}")
+            segment.append(f"{x_center(i):.2f},{y_cost(p.cost):.2f}")
         if segment:
             segments.append(segment)
         for seg in segments:
@@ -240,7 +226,7 @@ def daily_usage_cost_chart(
             for i, p in enumerate(days):
                 if p.cost is not None:
                     parts.append(
-                        f'<circle cx="{x_center(i):.2f}" cy="{y_dot(p):.2f}" r="4" fill="{COST_COLOR}" '
+                        f'<circle cx="{x_center(i):.2f}" cy="{y_cost(p.cost):.2f}" r="4" fill="{COST_COLOR}" '
                         f'stroke="{SURFACE}" stroke-width="2"/>'
                     )
 

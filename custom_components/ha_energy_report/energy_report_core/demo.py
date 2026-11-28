@@ -14,7 +14,7 @@ from .flows import add_calculated_flows
 from .models import DailyData
 
 # Made-up tariffs, in EUR.
-GRID_PRICE_BASE = 0.31  # per kWh; varies a little day by day like a dynamic tariff
+GRID_PRICE = 0.31  # per kWh
 GAS_PRICE = 1.18  # per m³
 WATER_PRICE = 4.6 / 1000  # per L (4.60 per m³)
 
@@ -40,7 +40,7 @@ def demo_daily_data(period_start: date, period_end: date, seed: int = 7) -> Dail
         put("solar_production", day, solar)
         put("grid_return", day, solar - self_used)
         put("grid_consumption", day, grid_import)
-        put("grid_consumption_cost", day, grid_import * (GRID_PRICE_BASE + rng.uniform(-0.04, 0.05)))
+        put("grid_consumption_cost", day, grid_import * GRID_PRICE)
 
         gas = max(0.2, rng.gauss(0.6 + 7 * winter, 0.8)) + (0.4 if weekend else 0)
         put("gas_consumption", day, gas)

@@ -27,11 +27,11 @@ Cost per day comes from the energy dashboard's cost tracking: the cost
 statistic you picked for a source, or the one Home Assistant computes from
 the price entity or fixed price set there. Sources without cost tracking get
 a usage-only chart. The cost axis is the usage axis times the period's
-average price. For gas and water, cost is plotted on that axis, so a day's
-cost dot sits on top of its column at the average price, above it on pricier
-days and below it on cheaper ones. The electricity chart stacks solar
-production on top of grid import; only grid import is billed, so its cost dot
-always marks the top of the grid segment (the exact cost is in the tooltip).
+average price, so a day's cost dot sits on top of its column at the average
+price (always, with a fixed price), above it on pricier days and below it on
+cheaper ones. The electricity chart stacks solar production on top of grid
+import; the cost dot belongs to the grid segment, as only grid import is
+billed.
 
 Every configured source counts. Several meters of one kind (e.g. three water
 meters, or two grid connections) are added up, and the card lists each meter

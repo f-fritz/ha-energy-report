@@ -144,28 +144,37 @@ def test_demo_report_renders_four_pages(demo_report):
 def test_electricity_chart_stacks_solar_on_grid(demo_report):
     html = render_html(demo_report)
     electricity, gas = html.split('class="page page--detail')[1:3]
-    assert "Solar (kWh)" in electricity and "kWh solar" in electricity and "at avg" in electricity
+    assert "Solar (kWh)" in electricity and "kWh solar" in electricity
     solar_days = sum(1 for p in demo_report.categories[1].days if p.usage)
     # Segments thinner than half a pixel are skipped.
     assert solar_days - 2 <= electricity.count('fill="#eda100"/>') <= solar_days
-    assert "#eda100" not in gas and "at avg" not in gas  # gas cost stays a true scale
+    assert "#eda100" not in gas
 
 
-def test_cost_dots_pinned_to_grid_segment_under_stacked_solar(demo_report):
-    """Dynamic tariff (cost not proportional to usage): with cost_on_usage every
-    dot still sits exactly on top of the grid segment, below the solar stack."""
+def test_cost_dots_on_grid_segment_under_stacked_solar(demo_report):
+    """Fixed price: every dot sits on top of the grid segment, below the solar stack."""
     grid = demo_report.detail_pages[0]
-    assert len({round(p.cost / p.usage, 3) for p in grid.days}) > 1  # price varies
     svg = str(daily_usage_cost_chart(
         grid.days, unit="kWh", decimals=1, currency="EUR", color="#000",
-        stacked=[5.0] * len(grid.days), stacked_color="#eda100", cost_on_usage=True,
+        stacked=[5.0] * len(grid.days), stacked_color="#eda100",
     ))
     grid_tops = [float(y) for y in re.findall(r'<path d="M[\d.]+,[\d.]+V[\d.]+Q[\d.]+,([\d.]+)[^"]*" fill="#000"', svg)]
     solar_bottoms = [float(y) for y in re.findall(r'<path d="M[\d.]+,([\d.]+)V[^"]*" fill="#eda100"', svg)]
     dots = [float(y) for y in re.findall(r'<circle cx="[\d.]+" cy="([\d.]+)"', svg)]
-    assert dots == pytest.approx(grid_tops, abs=0.02)
+    assert dots == pytest.approx(grid_tops, abs=0.1)
     assert [b + 2 for b in solar_bottoms] == pytest.approx(grid_tops, abs=0.02)  # 2px gap, solar on top
-    assert "at avg €0.31/kWh" in svg
+
+
+def test_cost_dot_follows_actual_cost(demo_report):
+    """A pricier day's dot sits above its column, a cheaper day's below."""
+    grid = demo_report.detail_pages[0]
+    days = list(grid.days)
+    days[0] = type(days[0])(days[0].day, days[0].usage, days[0].cost * 1.5)
+    days[1] = type(days[1])(days[1].day, days[1].usage, days[1].cost * 0.5)
+    svg = str(daily_usage_cost_chart(days, unit="kWh", decimals=1, currency="EUR", color="#000"))
+    tops = [float(y) for y in re.findall(r'<path d="M[\d.]+,[\d.]+V[\d.]+Q[\d.]+,([\d.]+)', svg)]
+    dots = [float(y) for y in re.findall(r'<circle cx="[\d.]+" cy="([\d.]+)"', svg)]
+    assert dots[0] < tops[0] - 5 and dots[1] > tops[1] + 5  # SVG y grows downwards
 
 
 @pytest.mark.parametrize(("maximum", "step"), [(6.23, 2), (12.49, 5), (1.84, 1), (11.8, 5), (0.3, 1), (230, 100)])

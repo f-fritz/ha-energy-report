@@ -51,9 +51,6 @@ def _daily_chart(cat: CategorySummary, report: ReportData) -> Markup:
         stacked=[p.usage for p in solar.days] if solar else None,
         stacked_color=CATEGORY_COLORS["solar"],
         stacked_label="solar",
-        # Only grid import is billed (feed-in earns nothing here), so the
-        # cost dot marks the top of the grid segment.
-        cost_on_usage=cat.key == "grid",
     )
 
 
