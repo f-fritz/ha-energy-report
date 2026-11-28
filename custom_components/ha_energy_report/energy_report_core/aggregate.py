@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from itertools import groupby
 
-from .models import CategorySummary, DailyData, ReportData, SourceTotal, WeekBucket
+from .models import CategorySummary, DailyData, DailyPoint, ReportData, SourceTotal, WeekBucket
 
 CURRENCY = "EUR"
 
@@ -36,6 +36,20 @@ CATEGORY_CONFIGS: list[CategoryConfig] = [
     ),
     CategoryConfig("gas", "Gas", "gas_consumption", "gas_consumption_cost", "m³"),
 ]
+
+# Categories with a detail page (daily usage + cost), in page order.
+DETAIL_PAGE_KEYS = ("grid", "gas", "water")
+
+
+def _daily_points(
+    usage: dict[date, float], cost: dict[date, float] | None, period_start: date, period_end: date
+) -> list[DailyPoint]:
+    points = []
+    day = period_start
+    while day <= period_end:
+        points.append(DailyPoint(day, usage.get(day), cost.get(day) if cost is not None else None))
+        day += timedelta(days=1)
+    return points
 
 
 def _week_buckets(series: dict[date, float], period_start: date, period_end: date) -> list[WeekBucket]:
@@ -78,8 +92,10 @@ def build_categories(
         total_consumption = sum(series.values())
 
         total_cost = None
+        cost_series = None
         if cfg.cost_type and cfg.cost_type in daily:
-            total_cost = _total(daily, cfg.cost_type)
+            cost_series = daily[cfg.cost_type]
+            total_cost = sum(cost_series.values())
 
         weeks = _week_buckets(series, period_start, period_end)
         weekly_average = total_consumption / (num_days / 7) if num_days else 0.0
@@ -123,6 +139,7 @@ def build_categories(
                 decimals=cfg.decimals,
                 price_per_unit=price_per_unit,
                 price_unit=cfg.price_unit if unit == cfg.unit and cfg.price_unit else unit,
+                price_unit_divisor=cfg.price_unit_divisor if unit == cfg.unit else 1.0,
                 weekly_average=weekly_average,
                 weeks=weeks,
                 extra=extra,
@@ -130,6 +147,7 @@ def build_categories(
                     SourceTotal(name, total * cfg.unit_factor)
                     for name, total in (source_totals or {}).get(cfg.consumption_type, [])
                 ],
+                days=_daily_points(series, cost_series, period_start, period_end),
             )
         )
 
@@ -160,17 +178,24 @@ def build_report(
         key: {d: v for d, v in series.items() if period_start <= d <= period_end}
         for key, series in daily.items()
     }
+    categories = build_categories(
+        in_period,
+        period_start,
+        period_end,
+        currency=currency,
+        unit_overrides=unit_overrides,
+        source_totals=source_totals,
+    )
+    by_key = {c.key: c for c in categories}
     return ReportData(
         title=title,
         period_start=period_start,
         period_end=period_end,
         generated_at=generated_at or datetime.now(),
-        categories=build_categories(
-            in_period,
-            period_start,
-            period_end,
-            currency=currency,
-            unit_overrides=unit_overrides,
-            source_totals=source_totals,
-        ),
+        categories=categories,
+        # Only categories that are actually metered, e.g. no gas page without gas.
+        detail_pages=[
+            by_key[key] for key in DETAIL_PAGE_KEYS
+            if key in by_key and any(p.usage is not None for p in by_key[key].days)
+        ],
     )

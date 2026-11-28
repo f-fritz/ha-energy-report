@@ -84,5 +84,85 @@
       <p>Home Energy Report &middot; generated from Home Assistant energy dashboard data</p>
     </footer>
   </div>
+
+  {% set detail_titles = {'grid': 'Electricity', 'gas': 'Gas', 'water': 'Water'} %}
+  {% for cat in report.detail_pages %}
+  {% set metered = cat.days | rejectattr('usage', 'none') | list %}
+  {% set costed = cat.days | rejectattr('cost', 'none') | list %}
+  {% set peak = metered | sort(attribute='usage', reverse=true) | first %}
+  {% set has_cost = costed | length > 0 %}
+  <div class="page page--detail card--{{ cat.key }}">
+    <header class="page-header">
+      <div class="detail-title">
+        <div class="card-icon card-icon--lg">{% include "icons/" + cat.key + ".svg.j2" %}</div>
+        <div>
+          <h1>{{ detail_titles.get(cat.key, cat.label) }}</h1>
+          <p class="period">{{ report.period_start.strftime('%B %-d') }} – {{ report.period_end.strftime('%B %-d, %Y') }}</p>
+        </div>
+      </div>
+      <p class="generated">{{ report.title }}</p>
+    </header>
+
+    <section class="kpi-row">
+      <div class="kpi">
+        <span class="kpi-label">{{ 'Grid import' if cat.key == 'grid' else 'Usage' }}</span>
+        <span class="kpi-value">{{ cat.total_consumption | number(cat.decimals) }} <small>{{ cat.unit }}</small></span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">Cost</span>
+        <span class="kpi-value">{{ (cat.total_cost | money(cat.currency)) if cat.total_cost is not none else '–' }}</span>
+        {% if cat.price_per_unit is not none %}<span class="kpi-sub">avg {{ cat.price_per_unit | money(cat.currency) }}/{{ cat.price_unit }}</span>{% endif %}
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">Per day</span>
+        <span class="kpi-value">{{ (cat.total_consumption / (metered | length)) | number(cat.decimals) }} <small>{{ cat.unit }}</small></span>
+        {% if has_cost %}<span class="kpi-sub">{{ ((costed | sum(attribute='cost')) / (costed | length)) | money(cat.currency) }} per day</span>{% endif %}
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">Highest day</span>
+        <span class="kpi-value">{{ peak.usage | number(cat.decimals) }} <small>{{ cat.unit }}</small></span>
+        <span class="kpi-sub">{{ peak.day.strftime('%a, %b %-d') }}</span>
+      </div>
+    </section>
+
+    <section class="card chart-card">
+      <div class="chart-head">
+        <h2>Usage and cost per day</h2>
+        <ul class="chart-legend">
+          <li><span class="legend-swatch legend-swatch--bar"></span>Usage in {{ cat.unit }} (left)</li>
+          {% if has_cost %}<li><svg class="legend-swatch--line" viewBox="0 0 18 10" width="18" height="10"><line x1="1" y1="5" x2="17" y2="5" stroke="#3b3a37" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="5" r="4" fill="#3b3a37" stroke="#fff" stroke-width="1.5"/></svg>Cost in {{ cat.currency }} (right)</li>{% endif %}
+        </ul>
+      </div>
+      {{ daily_chart(cat) }}
+    </section>
+
+    {% set half = ((cat.days | length) / 2) | round(0, 'ceil') | int %}
+    <section class="daily-tables">
+      {% for column in [cat.days[:half], cat.days[half:]] %}
+      <table class="daily-table">
+        <thead>
+          <tr><th>Day</th><th>{{ cat.unit }}</th>{% if has_cost %}<th>Cost</th><th>{{ cat.currency }}/{{ cat.price_unit }}</th>{% endif %}</tr>
+        </thead>
+        <tbody>
+          {% for p in column %}
+          <tr class="{{ 'is-weekend' if p.day.weekday() >= 5 }}{{ ' is-peak' if p is sameas peak }}">
+            <td>{{ p.day.strftime('%a %-d') }}</td>
+            <td>{{ (p.usage | number(cat.decimals)) if p.usage is not none else '–' }}</td>
+            {% if has_cost %}
+            <td>{{ (p.cost | money(cat.currency)) if p.cost is not none else '–' }}</td>
+            <td>{{ (p.cost / (p.usage / cat.price_unit_divisor)) | number(3) if p.cost is not none and p.usage else '–' }}</td>
+            {% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endfor %}
+    </section>
+
+    <footer class="page-footer">
+      <p>Home Energy Report &middot; {{ detail_titles.get(cat.key, cat.label) }} &middot; page {{ loop.index + 1 }} of {{ report.detail_pages | length + 1 }}</p>
+    </footer>
+  </div>
+  {% endfor %}
 </body>
 </html>

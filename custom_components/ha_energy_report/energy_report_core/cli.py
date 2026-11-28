@@ -6,9 +6,12 @@ Handy for iterating on the template with sample data without Home Assistant.
 from __future__ import annotations
 
 import argparse
+from calendar import monthrange
+from datetime import date
 from pathlib import Path
 
 from .aggregate import build_report
+from .demo import demo_daily_data
 from .flows import add_calculated_flows
 from .parser import load_readings, load_source_totals
 from .render import render_html, render_pdf
@@ -20,12 +23,25 @@ def main() -> None:
     parser.add_argument("-o", "--output", default="output/report.pdf", help="Output PDF path")
     parser.add_argument("--title", default="Energy Report", help="Report title")
     parser.add_argument("--html-only", action="store_true", help="Write HTML instead of PDF (fast preview, no WeasyPrint needed)")
+    parser.add_argument(
+        "--demo", metavar="YYYY-MM", nargs="?", const="2026-01",
+        help="Use synthetic demo data for that month instead of a CSV (default 2026-01)",
+    )
     args = parser.parse_args()
 
-    daily = load_readings(args.csv)
-    if not any(key.startswith("calculated_") for key in daily):
-        daily = add_calculated_flows(daily)
-    report = build_report(daily, title=args.title, source_totals=load_source_totals(args.csv))
+    if args.demo is None and not Path(args.csv).exists():
+        parser.error(f"{args.csv} not found. Pass a CSV export, or use --demo for synthetic data.")
+
+    if args.demo is not None:
+        year, month = (int(part) for part in args.demo.split("-"))
+        start = date(year, month, 1)
+        end = date(year, month, monthrange(year, month)[1])
+        report = build_report(demo_daily_data(start, end), title=args.title, period_start=start, period_end=end)
+    else:
+        daily = load_readings(args.csv)
+        if not any(key.startswith("calculated_") for key in daily):
+            daily = add_calculated_flows(daily)
+        report = build_report(daily, title=args.title, source_totals=load_source_totals(args.csv))
 
     if args.html_only:
         out = Path(args.output).with_suffix(".html")

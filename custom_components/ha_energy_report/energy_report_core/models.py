@@ -28,6 +28,15 @@ class SourceTotal:
 
 
 @dataclass
+class DailyPoint:
+    """One day of a category's detail page. None means "no data for that day"."""
+
+    day: date
+    usage: float | None
+    cost: float | None = None
+
+
+@dataclass
 class CategorySummary:
     """Everything the overview page needs to render one summary card."""
 
@@ -40,11 +49,15 @@ class CategorySummary:
     decimals: int = 1
     price_per_unit: float | None = None
     price_unit: str = ""
+    # Divide `unit` amounts by this to get `price_unit` amounts (water: L -> m³).
+    price_unit_divisor: float = 1.0
     weekly_average: float = 0.0
     weeks: list[WeekBucket] = field(default_factory=list)
     extra: dict[str, float] = field(default_factory=dict)
     # Individual meters, in energy dashboard order (empty for CSV input without names).
     sources: list[SourceTotal] = field(default_factory=list)
+    # Every day of the period, for the detail page's chart and table.
+    days: list[DailyPoint] = field(default_factory=list)
 
 
 @dataclass
@@ -56,3 +69,5 @@ class ReportData:
     period_end: date
     generated_at: datetime
     categories: list[CategorySummary]
+    # Categories that get their own detail page, in page order.
+    detail_pages: list[CategorySummary] = field(default_factory=list)

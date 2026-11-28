@@ -8,11 +8,16 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from .models import ReportData
+from markupsafe import Markup
+
+from .charts import daily_usage_cost_chart
+from .fmt import fmt_money, fmt_number
+from .models import CategorySummary, ReportData
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 
-CURRENCY_SYMBOLS = {"EUR": "€", "USD": "$", "GBP": "£", "CHF": "CHF ", "JPY": "¥"}
+# Category accents, kept in sync with styles.css.
+CATEGORY_COLORS = {"grid": "#2a78d6", "solar": "#eda100", "water": "#1baf7a", "gas": "#e34948"}
 
 
 def _fix_macos_homebrew_library_path() -> None:
@@ -28,12 +33,11 @@ def _fix_macos_homebrew_library_path() -> None:
             break
 
 
-def _fmt_number(value: float, decimals: int = 1) -> str:
-    return f"{value:,.{decimals}f}"
-
-
-def _fmt_money(value: float, currency: str) -> str:
-    return f"{CURRENCY_SYMBOLS.get(currency, currency + ' ')}{value:,.2f}"
+def _daily_chart(cat: CategorySummary) -> Markup:
+    return daily_usage_cost_chart(
+        cat.days, unit=cat.unit, decimals=cat.decimals, currency=cat.currency,
+        color=CATEGORY_COLORS.get(cat.key, "#52514e"),
+    )
 
 
 def render_html(report: ReportData) -> str:
@@ -42,8 +46,9 @@ def render_html(report: ReportData) -> str:
         loader=FileSystemLoader(str(TEMPLATES_DIR)),
         autoescape=select_autoescape(["html", "j2"]),
     )
-    env.filters["number"] = _fmt_number
-    env.filters["money"] = _fmt_money
+    env.filters["number"] = fmt_number
+    env.filters["money"] = fmt_money
+    env.globals["daily_chart"] = _daily_chart
     template = env.get_template("report.html.j2")
     return template.render(report=report)
 

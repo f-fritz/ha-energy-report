@@ -2,7 +2,9 @@
 
 A Home Assistant custom integration that turns your energy dashboard data
 (grid, solar, water, gas: consumption, cost, weekly trend) into a polished
-one-page report:
+report: an overview page, plus a detail page each for electricity, gas and
+water (whichever are configured) with usage and cost per day as a chart and
+a table:
 
 - **Monthly, automatically:** on the 1st of every month at a configurable
   time, covering the previous month.
@@ -115,6 +117,8 @@ on macOS, WeasyPrint also needs `brew install pango gdk-pixbuf`.
 
 ```
 uv sync --extra pdf
+uv run energy-report --demo             # -> output/report.pdf from synthetic data (January 2026)
+uv run energy-report --demo 2026-07 --html-only   # synthetic data for another month, HTML only
 uv run energy-report                    # -> output/report.pdf from sample_data/energy.csv
 uv run energy-report --html-only        # -> output/report.html, no WeasyPrint needed
 uv run energy-report path/to/export.csv -o output/report.pdf --title "Home Energy Report"
@@ -123,7 +127,8 @@ uv run energy-report path/to/export.csv -o output/report.pdf --title "Home Energ
 ### Tests
 
 ```
-uv run pytest                           # report core (tests/core)
+uv run pytest                           # report core (tests/core); tests that need
+                                        # sample_data/energy.csv skip without it
 ```
 
 The integration tests (`tests/integration`) run against a real Home Assistant
@@ -152,8 +157,9 @@ custom_components/ha_energy_report/
   statistics.py, api.py            recorder statistics → daily data, authenticated API
   frontend/panel.js                sidebar panel (plain web component, no build step)
   energy_report_core/              HA-independent: aggregate.py · flows.py ·
-                                   render.py · models.py · parser.py (CSV) · cli.py
+                                   render.py · charts.py (SVG) · models.py ·
+                                   parser.py (CSV) · demo.py (synthetic data) · cli.py
     templates/                     report.html.j2 · styles.css · icons/
-sample_data/                       example HA export (CLI + tests)
+sample_data/                       your own HA export (gitignored: real household data)
 tests/core, tests/integration
 ```

@@ -1,5 +1,6 @@
 """Tests for the HA-independent report core, using the sample export."""
 
+import re
 from datetime import date
 from pathlib import Path
 
@@ -67,3 +68,74 @@ def test_html_is_self_contained(sample):
     html = render_html(build_report(sample, "My Report"))
     assert "<style>" in html and "styles.css" not in html
     assert "My Report" in html and "€" in html
+
+
+# ---------- detail pages (synthetic demo data, always available) ----------
+
+from energy_report_core.charts import _nice_step, _step_decimals, daily_usage_cost_chart  # noqa: E402
+from energy_report_core.demo import demo_daily_data  # noqa: E402
+
+JAN = (date(2026, 1, 1), date(2026, 1, 31))
+
+
+@pytest.fixture(scope="module")
+def demo_report():
+    return build_report(demo_daily_data(*JAN), "Demo", *JAN)
+
+
+def test_detail_pages_cover_every_day(demo_report):
+    assert [c.key for c in demo_report.detail_pages] == ["grid", "gas", "water"]
+    for cat in demo_report.detail_pages:
+        assert [p.day for p in cat.days] == [date(2026, 1, d) for d in range(1, 32)]
+        assert sum(p.usage for p in cat.days) == pytest.approx(cat.total_consumption)
+        assert sum(p.cost for p in cat.days) == pytest.approx(cat.total_cost)
+
+
+def test_detail_page_only_for_metered_categories():
+    daily = {k: v for k, v in demo_daily_data(*JAN).items() if not k.startswith("gas")}
+    report = build_report(daily, "Demo", *JAN)
+    assert [c.key for c in report.detail_pages] == ["grid", "water"]
+
+
+def test_missing_days_stay_gaps():
+    daily = demo_daily_data(*JAN)
+    del daily["water_consumption"][date(2026, 1, 5)]
+    del daily["water_consumption_cost"][date(2026, 1, 5)]
+    water = next(c for c in build_report(daily, "Demo", *JAN).detail_pages if c.key == "water")
+    assert (water.days[4].usage, water.days[4].cost) == (None, None)
+    svg = daily_usage_cost_chart(water.days, unit="L", decimals=0, currency="EUR", color="#000")
+    assert "Mon, Jan 5: no data" in svg
+
+
+def test_chart_without_cost_has_no_cost_axis(demo_report):
+    grid = demo_report.detail_pages[0]
+    days = [type(p)(p.day, p.usage, None) for p in grid.days]
+    svg = daily_usage_cost_chart(days, unit="kWh", decimals=1, currency="EUR", color="#000")
+    assert "<polyline" not in svg and "€" not in svg
+    assert svg.count("<path") == 31
+
+
+def test_cost_axis_tracks_average_price(demo_report):
+    """At a flat price (gas) every cost dot sits exactly on its column's top."""
+    gas = next(c for c in demo_report.detail_pages if c.key == "gas")
+    svg = str(daily_usage_cost_chart(gas.days, unit="m³", decimals=1, currency="EUR", color="#000"))
+
+    tops = [float(y) for y in re.findall(r'<path d="M[\d.]+,[\d.]+V[\d.]+Q[\d.]+,([\d.]+)', svg)]
+    dots = [float(y) for y in re.findall(r'<circle cx="[\d.]+" cy="([\d.]+)"', svg)]
+    assert dots == pytest.approx(tops, abs=0.1)
+
+
+@pytest.mark.parametrize(
+    ("maximum", "step", "decimals"),
+    [(16.3, 5, 0), (9.4, 2.5, 1), (316, 100, 0), (0.9, 0.25, 2), (0, 1, 0)],
+)
+def test_nice_axis_steps(maximum, step, decimals):
+    assert _nice_step(maximum) == pytest.approx(step)
+    assert _step_decimals(_nice_step(maximum)) == decimals
+
+
+def test_demo_report_renders_four_pages(demo_report):
+    html = render_html(demo_report)
+    assert html.count('class="page page--detail') == 3
+    assert html.count("<svg class=\"daily-chart\"") == 3
+    assert "page 4 of 4" in html

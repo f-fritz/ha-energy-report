@@ -29,6 +29,25 @@ body {
   padding: 18mm 16mm;
 }
 
+/* Every page after the overview starts a new A4 sheet. */
+.page + .page {
+  break-before: page;
+}
+
+@media print {
+  .page {
+    height: 297mm;
+    min-height: 0;
+    overflow: hidden;
+  }
+}
+
+@media screen {
+  .page + .page {
+    border-top: 1px solid rgba(11, 11, 11, 0.1);
+  }
+}
+
 /* ---------- header ---------- */
 
 .page-header {
@@ -240,6 +259,202 @@ body {
   color: #898781;
 }
 
+/* ---------- detail pages ---------- */
+
+/* Block layout, not flex: WeasyPrint's flexbox shrinks the chart and
+   stretches the KPI row. The footer is pinned to the sheet's bottom instead. */
+.page--detail {
+  display: block;
+  position: relative;
+  padding-bottom: calc(18mm + 24px);
+}
+
+.page--detail > .page-footer {
+  position: absolute;
+  left: 16mm;
+  right: 16mm;
+  bottom: 18mm;
+}
+
+.card-icon,
+.legend-swatch--bar,
+.legend-swatch--line {
+  flex: none;
+}
+
+.detail-title .period {
+  white-space: nowrap;
+}
+
+.chart-legend li {
+  white-space: nowrap;
+}
+
+.detail-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.card-icon--lg {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.card-icon--lg svg {
+  width: 20px;
+  height: 20px;
+}
+
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(11, 11, 11, 0.06);
+  box-shadow: 0 1px 3px rgba(11, 11, 11, 0.08);
+}
+
+.kpi-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #52514e;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.kpi-value {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.kpi-value small {
+  font-size: 12px;
+  font-weight: 500;
+  color: #898781;
+}
+
+.kpi-sub {
+  font-size: 10.5px;
+  color: #898781;
+}
+
+.chart-card {
+  padding: 16px 18px 10px;
+  margin-bottom: 16px;
+}
+
+.chart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.chart-head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0b0b0b;
+}
+
+.chart-legend {
+  display: flex;
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0 2px 0 0;
+  font-size: 10px;
+  color: #52514e;
+}
+
+.chart-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-swatch--bar {
+  width: 8px;
+  height: 12px;
+  border-radius: 2px 2px 0 0;
+}
+
+.legend-swatch--line {
+  flex: none;
+}
+
+.card--grid .legend-swatch--bar  { background: #2a78d6; }
+.card--water .legend-swatch--bar { background: #1baf7a; }
+.card--gas .legend-swatch--bar   { background: #e34948; }
+
+.card--grid .card-icon  { background: #2a78d6; }
+.card--water .card-icon { background: #1baf7a; }
+.card--gas .card-icon   { background: #e34948; }
+
+.daily-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.daily-chart-hit:hover {
+  fill: rgba(11, 11, 11, 0.04);
+}
+
+.daily-tables {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.daily-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-table th {
+  font-weight: 600;
+  color: #52514e;
+  text-align: right;
+  padding: 0 6px 4px;
+  border-bottom: 1px solid rgba(11, 11, 11, 0.12);
+}
+
+.daily-table td {
+  text-align: right;
+  padding: 2.5px 6px;
+  border-bottom: 1px solid rgba(11, 11, 11, 0.05);
+}
+
+.daily-table th:first-child,
+.daily-table td:first-child {
+  text-align: left;
+}
+
+.daily-table .is-weekend td:first-child {
+  color: #898781;
+}
+
+.daily-table .is-peak td {
+  font-weight: 700;
+}
+
 /* ---------- footer ---------- */
 
 .page-footer {
@@ -269,5 +484,17 @@ body {
 
   .card-grid {
     grid-template-columns: 1fr;
+  }
+
+  .kpi-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .daily-tables {
+    grid-template-columns: 1fr;
+  }
+
+  .chart-head {
+    flex-direction: column;
   }
 }
