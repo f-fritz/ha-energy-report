@@ -201,7 +201,9 @@ async def test_api_lists_and_serves_reports(hass: HomeAssistant, setup_integrati
     await _generate(hass, "2026-09-07", "2026-09-13")
     client = await hass_client()
 
-    listing = await (await client.get("/api/ha_energy_report/reports")).json()
+    response = await client.get("/api/ha_energy_report/reports?t=1")  # the panel's cache-buster
+    assert response.headers["Cache-Control"] == "no-store"  # a fresh report is always listed
+    listing = await response.json()
     assert [(r["id"], r["period_start"], r["period_end"], r["pdf"]) for r in listing] == [
         ("2026-09-07_2026-09-13", "2026-09-07", "2026-09-13", False),
         ("2026-09", "2026-09-01", "2026-09-30", False),

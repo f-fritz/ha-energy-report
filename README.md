@@ -174,7 +174,7 @@ uv pip install -p .venv-ha pytest-homeassistant-custom-component home-assistant-
 ```
 
 The panel itself (`frontend/panel.js`) isn't covered by these tests. It was
-checked manually in Chrome against a local Home Assistant 2026.9.
+checked in Chrome against a local Home Assistant 2026.10 (including switching to a newly generated report).
 
 ## Project layout
 

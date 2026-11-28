@@ -83,7 +83,9 @@ class ReportListView(HomeAssistantView):
     async def get(self, request: web.Request) -> web.Response:
         hass = request.app[KEY_HASS]
         _check_access(hass, request)
-        return self.json(await hass.async_add_executor_job(_list_reports, output_dir(hass)))
+        response = self.json(await hass.async_add_executor_job(_list_reports, output_dir(hass)))
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
 
 class ReportFileView(HomeAssistantView):

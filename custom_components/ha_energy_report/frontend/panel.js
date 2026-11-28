@@ -188,7 +188,9 @@ class EnergyReportPanel extends HTMLElement {
   }
 
   set route(_route) {
-    // Opening another report link while the panel is already shown.
+    // Opening another report link while the panel is already shown. Not while
+    // generating: the URL still names the old report until the new one is in.
+    if (this._generating) return;
     const requested = this._requestedReport();
     if (this._reports && requested && requested !== this._selected) this._select(requested, false);
   }
@@ -266,7 +268,10 @@ class EnergyReportPanel extends HTMLElement {
     let end = `${year}-${pad(month)}-${pad(lastDay)}`;
     if (start > today) return null; // future month
     if (end > today) end = today; // current month: up to today
-    return { start, end, partial: end !== `${year}-${pad(month)}-${pad(lastDay)}` };
+    const partial = end !== `${year}-${pad(month)}-${pad(lastDay)}`;
+    // The report id the integration gives this period (see generator.report_id).
+    const id = partial ? `${start}_${end}` : `${year}-${pad(month)}`;
+    return { start, end, partial, id };
   }
 
   _updateGenerateButton() {
@@ -289,7 +294,7 @@ class EnergyReportPanel extends HTMLElement {
         service_data: { start_date: period.start, end_date: period.end },
         return_response: true,
       });
-      const id = result.response.report_id;
+      const id = result?.response?.report_id || period.id;
       await this._load(id);
       const report = this._reports?.find((r) => r.id === id);
       this._setStatus(this._t("generated", { label: report ? this._label(report) : id }));
@@ -310,7 +315,8 @@ class EnergyReportPanel extends HTMLElement {
 
   async _load(selectId = null) {
     try {
-      this._reports = await this._hass.callApi("GET", API);
+      // Never a cached list: it must include a report generated a moment ago.
+      this._reports = await this._hass.callApi("GET", `${API}?t=${Date.now()}`);
     } catch (err) {
       this._toolbar.hidden = true;
       this._showMessage(
