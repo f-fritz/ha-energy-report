@@ -49,14 +49,12 @@ class CategorySummary:
     decimals: int = 1
     price_per_unit: float | None = None
     price_unit: str = ""
-    # Divide `unit` amounts by this to get `price_unit` amounts (water: L -> m³).
-    price_unit_divisor: float = 1.0
     weekly_average: float = 0.0
     weeks: list[WeekBucket] = field(default_factory=list)
     extra: dict[str, float] = field(default_factory=dict)
     # Individual meters, in energy dashboard order (empty for CSV input without names).
     sources: list[SourceTotal] = field(default_factory=list)
-    # Every day of the period, for the detail page's chart and table.
+    # Every day of the period, for the detail page's chart.
     days: list[DailyPoint] = field(default_factory=list)
 
 

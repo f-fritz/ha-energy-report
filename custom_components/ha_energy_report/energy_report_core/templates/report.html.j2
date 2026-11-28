@@ -136,29 +136,6 @@
       {{ daily_chart(cat) }}
     </section>
 
-    {% set half = ((cat.days | length) / 2) | round(0, 'ceil') | int %}
-    <section class="daily-tables">
-      {% for column in [cat.days[:half], cat.days[half:]] %}
-      <table class="daily-table">
-        <thead>
-          <tr><th>Day</th><th>{{ cat.unit }}</th>{% if has_cost %}<th>Cost</th><th>{{ cat.currency }}/{{ cat.price_unit }}</th>{% endif %}</tr>
-        </thead>
-        <tbody>
-          {% for p in column %}
-          <tr class="{{ 'is-weekend' if p.day.weekday() >= 5 }}{{ ' is-peak' if p is sameas peak }}">
-            <td>{{ p.day.strftime('%a %-d') }}</td>
-            <td>{{ (p.usage | number(cat.decimals)) if p.usage is not none else '–' }}</td>
-            {% if has_cost %}
-            <td>{{ (p.cost | money(cat.currency)) if p.cost is not none else '–' }}</td>
-            <td>{{ (p.cost / (p.usage / cat.price_unit_divisor)) | number(3) if p.cost is not none and p.usage else '–' }}</td>
-            {% endif %}
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      {% endfor %}
-    </section>
-
     <footer class="page-footer">
       <p>Home Energy Report &middot; {{ detail_titles.get(cat.key, cat.label) }} &middot; page {{ loop.index + 1 }} of {{ report.detail_pages | length + 1 }}</p>
     </footer>

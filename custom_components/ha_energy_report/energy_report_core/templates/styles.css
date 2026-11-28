@@ -414,47 +414,6 @@ body {
   fill: rgba(11, 11, 11, 0.04);
 }
 
-.daily-tables {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  align-items: start;
-}
-
-.daily-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-}
-
-.daily-table th {
-  font-weight: 600;
-  color: #52514e;
-  text-align: right;
-  padding: 0 6px 4px;
-  border-bottom: 1px solid rgba(11, 11, 11, 0.12);
-}
-
-.daily-table td {
-  text-align: right;
-  padding: 2.5px 6px;
-  border-bottom: 1px solid rgba(11, 11, 11, 0.05);
-}
-
-.daily-table th:first-child,
-.daily-table td:first-child {
-  text-align: left;
-}
-
-.daily-table .is-weekend td:first-child {
-  color: #898781;
-}
-
-.daily-table .is-peak td {
-  font-weight: 700;
-}
-
 /* ---------- footer ---------- */
 
 .page-footer {
@@ -488,10 +447,6 @@ body {
 
   .kpi-row {
     grid-template-columns: 1fr 1fr;
-  }
-
-  .daily-tables {
-    grid-template-columns: 1fr;
   }
 
   .chart-head {

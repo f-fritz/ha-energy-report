@@ -139,7 +139,6 @@ def build_categories(
                 decimals=cfg.decimals,
                 price_per_unit=price_per_unit,
                 price_unit=cfg.price_unit if unit == cfg.unit and cfg.price_unit else unit,
-                price_unit_divisor=cfg.price_unit_divisor if unit == cfg.unit else 1.0,
                 weekly_average=weekly_average,
                 weeks=weeks,
                 extra=extra,

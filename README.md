@@ -3,8 +3,7 @@
 A Home Assistant custom integration that turns your energy dashboard data
 (grid, solar, water, gas: consumption, cost, weekly trend) into a polished
 report: an overview page, plus a detail page each for electricity, gas and
-water (whichever are configured) with usage and cost per day as a chart and
-a table:
+water (whichever are configured) with usage and cost per day as a chart:
 
 - **Monthly, automatically:** on the 1st of every month at a configurable
   time, covering the previous month.
