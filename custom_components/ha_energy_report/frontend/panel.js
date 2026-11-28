@@ -33,6 +33,12 @@ const STRINGS = {
     loading: "Loading…",
     loadReportFailed: "Couldn't load the report ({error}).",
     downloadFailed: "Couldn't download the PDF ({error}).",
+    regenerateAll: "Regenerate all",
+    regenerateConfirm:
+      "Generate all {count} reports again with the current version? This replaces them and can take a while.",
+    regenerating: "Regenerating all reports…",
+    regenerated: "{count} reports regenerated.",
+    regeneratedFailed: "{count} reports regenerated, {failed} failed: {ids}",
   },
   de: {
     title: "Energieberichte",
@@ -53,6 +59,12 @@ const STRINGS = {
     loading: "Wird geladen …",
     loadReportFailed: "Der Bericht konnte nicht geladen werden ({error}).",
     downloadFailed: "Das PDF konnte nicht heruntergeladen werden ({error}).",
+    regenerateAll: "Alle neu erstellen",
+    regenerateConfirm:
+      "Alle {count} Berichte mit der aktuellen Version neu erstellen? Sie werden ersetzt; das kann etwas dauern.",
+    regenerating: "Alle Berichte werden neu erstellt …",
+    regenerated: "{count} Berichte neu erstellt.",
+    regeneratedFailed: "{count} Berichte neu erstellt, {failed} fehlgeschlagen: {ids}",
   },
 };
 
@@ -120,6 +132,7 @@ class EnergyReportPanel extends HTMLElement {
           color: var(--text-primary-color, #fff);
         }
         [hidden] { display: none !important; }
+        .end { margin-left: auto; }
         .status { color: var(--secondary-text-color); }
         .status.error { color: var(--error-color, #db4437); }
         main { flex: 1; min-height: 0; overflow: auto; }
@@ -146,6 +159,7 @@ class EnergyReportPanel extends HTMLElement {
         <select id="year" data-i18n-label="year"></select>
         <button id="generate" class="primary" data-i18n="generate"></button>
         <span id="status" class="status" role="status"></span>
+        <button id="regenerate" class="end" hidden data-i18n="regenerateAll"></button>
       </div>
       <main id="main"></main>
     `;
@@ -157,6 +171,7 @@ class EnergyReportPanel extends HTMLElement {
     this._monthSelect = $("month");
     this._yearSelect = $("year");
     this._generateButton = $("generate");
+    this._regenerateButton = $("regenerate");
     this._status = $("status");
     this._main = $("main");
     this._picker.addEventListener("change", () => this._select(this._picker.value, true));
@@ -165,6 +180,7 @@ class EnergyReportPanel extends HTMLElement {
     this._monthSelect.addEventListener("change", () => this._updateGenerateButton());
     this._yearSelect.addEventListener("change", () => this._updateGenerateButton());
     this._generateButton.addEventListener("click", () => this._generate());
+    this._regenerateButton.addEventListener("click", () => this._regenerateAll());
     // Re-fit the report frame when the available width changes (reflow).
     this._resizeObserver = new ResizeObserver(() => this._fitFrame());
     this._resizeObserver.observe(this._main);
@@ -277,6 +293,7 @@ class EnergyReportPanel extends HTMLElement {
   _updateGenerateButton() {
     const period = this._chosenPeriod();
     this._generateButton.disabled = !period || this._generating;
+    this._regenerateButton.disabled = this._generating;
     this._generateButton.textContent = this._t(period?.partial ? "generateMonthSoFar" : "generate");
   }
 
@@ -298,6 +315,37 @@ class EnergyReportPanel extends HTMLElement {
       await this._load(id);
       const report = this._reports?.find((r) => r.id === id);
       this._setStatus(this._t("generated", { label: report ? this._label(report) : id }));
+    } catch (err) {
+      this._setStatus(this._t("generateFailed", { error: err?.message || err?.code || err }), true);
+    } finally {
+      this._generating = false;
+      this._updateGenerateButton();
+    }
+  }
+
+  async _regenerateAll() {
+    const count = this._reports?.length || 0;
+    if (!count || !confirm(this._t("regenerateConfirm", { count }))) return;
+    this._generating = true;
+    this._updateGenerateButton();
+    this._setStatus(this._t("regenerating"));
+    try {
+      const result = await this._hass.callWS({
+        type: "call_service",
+        domain: DOMAIN,
+        service: "regenerate_all",
+        service_data: {},
+        return_response: true,
+      });
+      const { regenerated = [], failed = {} } = result?.response || {};
+      const failedIds = Object.keys(failed);
+      await this._load(this._selected); // show the regenerated version
+      this._setStatus(
+        failedIds.length
+          ? this._t("regeneratedFailed", { count: regenerated.length, failed: failedIds.length, ids: failedIds.join(", ") })
+          : this._t("regenerated", { count: regenerated.length }),
+        failedIds.length > 0,
+      );
     } catch (err) {
       this._setStatus(this._t("generateFailed", { error: err?.message || err?.code || err }), true);
     } finally {
@@ -329,6 +377,7 @@ class EnergyReportPanel extends HTMLElement {
       return;
     }
     this._toolbar.hidden = false;
+    this._regenerateButton.hidden = !this._reports.length;
     if (!this._reports.length) {
       this._picker.hidden = true;
       this._showMessage(this._t("noReports"));

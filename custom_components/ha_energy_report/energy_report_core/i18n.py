@@ -62,6 +62,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "notify_generated_title": "Energy report generated",
         "notify_generated": "The report for {period} is ready.",
         "sidebar_title": "Energy Reports",
+        "notify_regenerated_title": "Energy reports regenerated",
+        "notify_regenerated": "All {count} reports were generated again.",
+        "notify_regenerated_failed": "{count} reports were generated again, {failed} failed: {ids}. See the Home Assistant log for details.",
+        "notify_regenerated_none": "There are no reports to generate again.",
     },
     "de": {
         "default_title": "Energiebericht",
@@ -111,6 +115,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "notify_generated_title": "Energiebericht erstellt",
         "notify_generated": "Der Bericht für {period} ist fertig.",
         "sidebar_title": "Energieberichte",
+        "notify_regenerated_title": "Energieberichte neu erstellt",
+        "notify_regenerated": "Alle {count} Berichte wurden neu erstellt.",
+        "notify_regenerated_failed": "{count} Berichte wurden neu erstellt, {failed} fehlgeschlagen: {ids}. Details stehen im Home-Assistant-Protokoll.",
+        "notify_regenerated_none": "Es gibt keine Berichte zum Neuerstellen.",
     },
 }
 

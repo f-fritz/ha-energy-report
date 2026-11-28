@@ -6,8 +6,6 @@ Requests need a valid Home Assistant access token (the panel sends it via
 
 from __future__ import annotations
 
-import re
-from calendar import monthrange
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -19,10 +17,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import Unauthorized
 from homeassistant.util import dt as dt_util
 
-from .const import API_URL, CONF_ADMIN_ONLY, DOMAIN, FILE_PREFIX, REPORT_ID_RE
-from .generator import output_dir
+from .const import API_URL, CONF_ADMIN_ONLY, DOMAIN, FILE_PREFIX
+from .generator import FILE_RE, output_dir, report_period
 
-FILE_RE = re.compile(rf"{FILE_PREFIX}(?P<id>{REPORT_ID_RE})\.(?P<ext>html|pdf)")
 CONTENT_TYPES = {"html": "text/html; charset=utf-8", "pdf": "application/pdf"}
 
 DATA_VIEWS_REGISTERED = f"{DOMAIN}_views_registered"
@@ -45,14 +42,6 @@ def _check_access(hass: HomeAssistant, request: web.Request) -> None:
         raise Unauthorized
 
 
-def _period(rid: str) -> tuple[str, str]:
-    if "_" in rid:
-        start, end = rid.split("_")
-        return start, end
-    start = datetime.strptime(rid, "%Y-%m").date()
-    return start.isoformat(), start.replace(day=monthrange(start.year, start.month)[1]).isoformat()
-
-
 def _list_reports(directory: Path) -> list[dict[str, Any]]:
     reports: dict[str, dict[str, Any]] = {}
     if not directory.is_dir():
@@ -61,9 +50,10 @@ def _list_reports(directory: Path) -> list[dict[str, Any]]:
         if not (match := FILE_RE.fullmatch(path.name)):
             continue
         rid = match["id"]
-        start, end = _period(rid)
+        start, end = report_period(rid)
         report = reports.setdefault(
-            rid, {"id": rid, "period_start": start, "period_end": end, "html": False, "pdf": False}
+            rid,
+            {"id": rid, "period_start": start.isoformat(), "period_end": end.isoformat(), "html": False, "pdf": False},
         )
         report[match["ext"]] = True
         if match["ext"] == "html":

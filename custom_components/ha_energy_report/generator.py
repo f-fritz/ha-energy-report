@@ -13,7 +13,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.util import dt as dt_util
 
@@ -105,8 +105,86 @@ def panel_url(rid: str) -> str:
     return f"/{PANEL_URL_PATH}?report={rid}"
 
 
+# energy_report_<id>.<html|pdf>, see REPORT_ID_RE.
+FILE_RE = re.compile(rf"{FILE_PREFIX}(?P<id>{REPORT_ID_RE})\.(?P<ext>html|pdf)")
+
+
+def report_period(rid: str) -> tuple[date, date]:
+    """`2026-09` -> Sep 1-30; `2026-09-01_2026-09-15` -> those two dates."""
+    if "_" in rid:
+        start, end = rid.split("_")
+        return date.fromisoformat(start), date.fromisoformat(end)
+    year, month = (int(part) for part in rid.split("-"))
+    return date(year, month, 1), date(year, month, monthrange(year, month)[1])
+
+
+def existing_report_ids(directory: Path) -> list[str]:
+    """Ids of the reports in the output folder (those with an HTML file), oldest first."""
+    if not directory.is_dir():
+        return []
+    ids = {m["id"] for path in directory.iterdir() if (m := FILE_RE.fullmatch(path.name)) and m["ext"] == "html"}
+    return sorted(ids, key=report_period)
+
+
+@dataclass
+class RegenerateResult:
+    regenerated: list[str] = field(default_factory=list)
+    failed: dict[str, str] = field(default_factory=dict)  # report id -> error
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"regenerated": self.regenerated, "failed": self.failed}
+
+
+async def async_regenerate_all(hass: HomeAssistant, entry: EnergyReportConfigEntry) -> RegenerateResult:
+    """Generate every existing report again for its own period, e.g. after an
+    update that changes the reports. No notifications; one report failing
+    doesn't stop the others."""
+    result = RegenerateResult()
+    for rid in await hass.async_add_executor_job(existing_report_ids, output_dir(hass)):
+        start, end = report_period(rid)
+        try:
+            # Keep the set of reports as it is: no month-so-far clean-up here.
+            await async_generate_report(hass, entry, start, end, trigger="regenerate", remove_superseded=False)
+        except Exception as err:  # noqa: BLE001 - reported per report, the rest carries on
+            _LOGGER.exception("Regenerating energy report %s failed", rid)
+            result.failed[rid] = str(err)
+        else:
+            result.regenerated.append(rid)
+    return result
+
+
+async def async_delete_reports(hass: HomeAssistant, report_ids: list[str] | None) -> list[str]:
+    """Delete the given reports (HTML and PDF), or all of them for None.
+    Returns the ids deleted; unknown ids raise before anything is deleted."""
+    directory = output_dir(hass)
+    existing = await hass.async_add_executor_job(existing_report_ids, directory)
+    if report_ids is None:
+        report_ids = existing
+    elif unknown := [rid for rid in report_ids if rid not in existing]:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="report_not_found",
+            translation_placeholders={"report_id": ", ".join(unknown)},
+        )
+
+    def delete() -> None:
+        for rid in report_ids:
+            for ext in ("html", "pdf"):
+                (directory / f"{FILE_PREFIX}{rid}.{ext}").unlink(missing_ok=True)
+
+    await hass.async_add_executor_job(delete)
+    _LOGGER.info("Deleted energy reports: %s", ", ".join(report_ids) or "none")
+    return list(report_ids)
+
+
 async def async_generate_report(
-    hass: HomeAssistant, entry: EnergyReportConfigEntry, period_start: date, period_end: date, trigger: str
+    hass: HomeAssistant,
+    entry: EnergyReportConfigEntry,
+    period_start: date,
+    period_end: date,
+    trigger: str,
+    *,
+    remove_superseded: bool = True,
 ) -> GeneratedReport:
     """Build the report for the period and write it to the output folder."""
     if period_start > period_end:
@@ -133,7 +211,11 @@ async def async_generate_report(
         pdf_path = directory / f"{FILE_PREFIX}{rid}.pdf" if runtime.pdf_error is None else None
         if not await hass.async_add_executor_job(_render_and_write, report, html_path, pdf_path):
             pdf_path = None
-        await hass.async_add_executor_job(_remove_superseded, directory, period_start, period_end)
+            # No PDF this time: don't leave an outdated one from an earlier run.
+            stale_pdf = directory / f"{FILE_PREFIX}{rid}.pdf"
+            await hass.async_add_executor_job(lambda: stale_pdf.unlink(missing_ok=True))
+        if remove_superseded:
+            await hass.async_add_executor_job(_remove_superseded, directory, period_start, period_end)
 
     generated = GeneratedReport(report=report, report_id=rid, html_path=html_path, pdf_path=pdf_path)
     hass.bus.async_fire(EVENT_REPORT_GENERATED, {**generated.as_dict(), "trigger": trigger})

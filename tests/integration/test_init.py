@@ -276,8 +276,13 @@ async def test_panel_registered_and_api_gone_after_unload(hass: HomeAssistant, s
 async def test_button_generates_previous_month(hass: HomeAssistant, setup_integration, freezer):
     freezer.move_to(datetime(2026, 10, 4, 12, tzinfo=dt_util.get_default_time_zone()))
     events = async_capture_events(hass, EVENT_REPORT_GENERATED)
-    (state,) = hass.states.async_all("button")
-    await hass.services.async_call("button", "press", {"entity_id": state.entity_id}, blocking=True)
+    assert {s.entity_id for s in hass.states.async_all("button")} == {
+        "button.energy_report_generate_last_month_s_report",
+        "button.energy_report_regenerate_all_reports",
+    }
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.energy_report_generate_last_month_s_report"}, blocking=True
+    )
     await hass.async_block_till_done()
     assert events[0].data["period_start"] == "2026-09-01"
     assert events[0].data["trigger"] == "button"

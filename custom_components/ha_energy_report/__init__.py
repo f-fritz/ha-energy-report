@@ -27,8 +27,10 @@ from homeassistant.util import dt as dt_util
 
 from .api import async_register_views
 from .const import (
+    ATTR_ALL,
     ATTR_END_DATE,
     ATTR_NOTIFY,
+    ATTR_REPORT_ID,
     ATTR_START_DATE,
     CONF_ADMIN_ONLY,
     CONF_SCHEDULE_TIME,
@@ -37,13 +39,18 @@ from .const import (
     PANEL_ELEMENT,
     PANEL_JS_URL,
     PANEL_URL_PATH,
+    REPORT_ID_RE,
+    SERVICE_DELETE,
     SERVICE_GENERATE,
+    SERVICE_REGENERATE_ALL,
 )
 from .generator import (
     EnergyReportConfigEntry,
     EnergyReportRuntimeData,
     async_check_pdf_support,
+    async_delete_reports,
     async_generate_report,
+    async_regenerate_all,
     async_notify,
     async_notify_generated,
     output_dir,
@@ -65,15 +72,26 @@ GENERATE_SCHEMA = vol.Schema(
     }
 )
 
+DELETE_SCHEMA = vol.Schema(
+    {
+        vol.Exclusive(ATTR_REPORT_ID, "which"): vol.All(cv.string, vol.Match(rf"^{REPORT_ID_RE}$")),
+        vol.Exclusive(ATTR_ALL, "which"): cv.boolean,
+    }
+)
+
 DATA_PANEL_JS_REGISTERED = f"{DOMAIN}_panel_js_registered"
+
+
+def _loaded_entry(hass: HomeAssistant) -> EnergyReportConfigEntry:
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if not entries:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_set_up")
+    return entries[0]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def handle_generate(call: ServiceCall) -> ServiceResponse:
-        entries = hass.config_entries.async_loaded_entries(DOMAIN)
-        if not entries:
-            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_set_up")
-        entry: EnergyReportConfigEntry = entries[0]
+        entry = _loaded_entry(hass)
 
         if ATTR_START_DATE in call.data:
             start, end = call.data[ATTR_START_DATE], call.data[ATTR_END_DATE]
@@ -87,11 +105,40 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             await async_notify_generated(hass, entry, generated)
         return generated.as_dict() if call.return_response else None
 
+    async def handle_regenerate_all(call: ServiceCall) -> ServiceResponse:
+        result = await async_regenerate_all(hass, _loaded_entry(hass))
+        return result.as_dict() if call.return_response else None
+
+    async def handle_delete(call: ServiceCall) -> ServiceResponse:
+        _loaded_entry(hass)
+        if call.data.get(ATTR_ALL):
+            report_ids = None
+        elif ATTR_REPORT_ID in call.data:
+            report_ids = [call.data[ATTR_REPORT_ID]]
+        else:  # nothing chosen, or all: false
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="delete_what")
+        deleted = await async_delete_reports(hass, report_ids)
+        return {"deleted": deleted} if call.return_response else None
+
     hass.services.async_register(
         DOMAIN,
         SERVICE_GENERATE,
         handle_generate,
         schema=GENERATE_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_REGENERATE_ALL,
+        handle_regenerate_all,
+        schema=vol.Schema({}),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_DELETE,
+        handle_delete,
+        schema=DELETE_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
     )
     return True

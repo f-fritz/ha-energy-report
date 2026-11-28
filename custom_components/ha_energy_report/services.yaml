@@ -10,3 +10,14 @@ generate:
       default: false
       selector:
         boolean:
+regenerate_all:
+delete:
+  fields:
+    report_id:
+      example: "2026-09"
+      selector:
+        text:
+    all:
+      default: false
+      selector:
+        boolean:

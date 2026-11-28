@@ -45,6 +45,9 @@
     "button": {
       "generate_last_month": {
         "name": "Bericht für den letzten Monat erstellen"
+      },
+      "regenerate_all": {
+        "name": "Alle Berichte neu erstellen"
       }
     }
   },
@@ -64,6 +67,24 @@
         "notify": {
           "name": "Benachrichtigen",
           "description": "Zusätzlich die für den Monatsbericht eingerichtete Benachrichtigung senden."
+        }
+      }
+    },
+    "regenerate_all": {
+      "name": "Alle Berichte neu erstellen",
+      "description": "Erstellt alle vorhandenen Berichte für ihren jeweiligen Zeitraum neu, z. B. nach einem Update, das die Berichte verändert. Sendet keine Benachrichtigungen. Gibt die neu erstellten und die fehlgeschlagenen Berichte zurück."
+    },
+    "delete": {
+      "name": "Berichte löschen",
+      "description": "Löscht einen Bericht oder alle Berichte (HTML und PDF). Das lässt sich nicht rückgängig machen.",
+      "fields": {
+        "report_id": {
+          "name": "Bericht",
+          "description": "Der zu löschende Bericht, z. B. 2026-09 für einen Monat oder 2026-09-01_2026-09-15 für einen anderen Zeitraum."
+        },
+        "all": {
+          "name": "Alle Berichte",
+          "description": "Alle Berichte statt eines einzelnen löschen."
         }
       }
     }
@@ -86,6 +107,12 @@
     },
     "generate_failed": {
       "message": "Der Energiebericht konnte nicht erstellt werden: {error}"
+    },
+    "delete_what": {
+      "message": "Wähle einen Bericht zum Löschen aus oder setze all, um alle Berichte zu löschen."
+    },
+    "report_not_found": {
+      "message": "Bericht nicht gefunden: {report_id}"
     }
   }
 }

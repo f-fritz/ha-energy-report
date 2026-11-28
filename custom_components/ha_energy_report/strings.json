@@ -45,6 +45,9 @@
     "button": {
       "generate_last_month": {
         "name": "Generate last month's report"
+      },
+      "regenerate_all": {
+        "name": "Regenerate all reports"
       }
     }
   },
@@ -64,6 +67,24 @@
         "notify": {
           "name": "Notify",
           "description": "Also send the notification configured for the monthly report."
+        }
+      }
+    },
+    "regenerate_all": {
+      "name": "Regenerate all reports",
+      "description": "Generates every existing report again for its own period, e.g. after an update that changes the reports. Sends no notifications. Returns the regenerated reports and any that failed."
+    },
+    "delete": {
+      "name": "Delete reports",
+      "description": "Deletes one report or all reports (HTML and PDF). This can't be undone.",
+      "fields": {
+        "report_id": {
+          "name": "Report",
+          "description": "The report to delete, e.g. 2026-09 for a month or 2026-09-01_2026-09-15 for another range."
+        },
+        "all": {
+          "name": "All reports",
+          "description": "Delete all reports instead of a single one."
         }
       }
     }
@@ -86,6 +107,12 @@
     },
     "generate_failed": {
       "message": "Generating the energy report failed: {error}"
+    },
+    "delete_what": {
+      "message": "Choose a report to delete, or set all to delete all reports."
+    },
+    "report_not_found": {
+      "message": "Report not found: {report_id}"
     }
   }
 }

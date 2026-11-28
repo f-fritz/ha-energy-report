@@ -3,12 +3,21 @@
     "button": {
       "generate_last_month": {
         "default": "mdi:file-chart"
+      },
+      "regenerate_all": {
+        "default": "mdi:file-refresh"
       }
     }
   },
   "services": {
     "generate": {
       "service": "mdi:file-chart"
+    },
+    "regenerate_all": {
+      "service": "mdi:file-refresh"
+    },
+    "delete": {
+      "service": "mdi:file-remove"
     }
   }
 }
