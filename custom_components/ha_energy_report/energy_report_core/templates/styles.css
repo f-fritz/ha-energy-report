@@ -355,12 +355,14 @@ body {
   margin-bottom: 16px;
 }
 
+/* Title with the legend on its own line below: side by side, WeasyPrint's
+   flexbox lets a long legend run past the card. */
 .chart-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
   margin-bottom: 4px;
+}
+
+.chart-head .chart-legend {
+  margin-top: 6px;
 }
 
 .chart-head h2 {
@@ -399,6 +401,7 @@ body {
 .card--grid .legend-swatch--bar  { background: #2a78d6; }
 .card--water .legend-swatch--bar { background: #1baf7a; }
 .card--gas .legend-swatch--bar   { background: #e34948; }
+.chart-legend .legend-swatch--solar { background: #eda100; }
 
 .card--grid .card-icon  { background: #2a78d6; }
 .card--water .card-icon { background: #1baf7a; }
@@ -447,9 +450,5 @@ body {
 
   .kpi-row {
     grid-template-columns: 1fr 1fr;
-  }
-
-  .chart-head {
-    flex-direction: column;
   }
 }

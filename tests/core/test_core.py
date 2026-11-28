@@ -139,3 +139,29 @@ def test_demo_report_renders_four_pages(demo_report):
     assert html.count('class="page page--detail') == 3
     assert html.count("<svg class=\"daily-chart\"") == 3
     assert "page 4 of 4" in html
+
+
+def test_electricity_chart_shows_solar_next_to_grid(demo_report):
+    html = render_html(demo_report)
+    electricity, gas = html.split('class="page page--detail')[1:3]
+    assert "Solar (kWh)" in electricity and "kWh solar" in electricity
+    solar_days = sum(1 for p in demo_report.categories[1].days if p.usage)
+    assert electricity.count('fill="#eda100"/>') == solar_days
+    assert "#eda100" not in gas
+
+
+def test_cost_dots_stay_on_grid_columns_with_solar(demo_report):
+    grid = demo_report.detail_pages[0]
+    flat = [type(p)(p.day, p.usage, p.usage * 0.3) for p in grid.days]  # flat price
+    svg = str(daily_usage_cost_chart(
+        flat, unit="kWh", decimals=1, currency="EUR", color="#000",
+        companion=[5.0] * len(flat), companion_color="#eda100",
+    ))
+    grid_tops = [
+        (float(x), float(y))
+        for x, y in re.findall(r'<path d="M([\d.]+),[\d.]+V[\d.]+Q[\d.]+,([\d.]+)[^"]*" fill="#000"', svg)
+    ]
+    dots = [(float(x), float(y)) for x, y in re.findall(r'<circle cx="([\d.]+)" cy="([\d.]+)"', svg)]
+    for (bar_x, bar_y), (dot_x, dot_y) in zip(grid_tops, dots, strict=True):
+        assert dot_y == pytest.approx(bar_y, abs=0.1)
+        assert bar_x < dot_x < bar_x + 24  # dot is over the grid column, not between the pair

@@ -91,6 +91,7 @@
   {% set costed = cat.days | rejectattr('cost', 'none') | list %}
   {% set peak = metered | sort(attribute='usage', reverse=true) | first %}
   {% set has_cost = costed | length > 0 %}
+  {% set solar = solar_companion(cat, report) %}
   <div class="page page--detail card--{{ cat.key }}">
     <header class="page-header">
       <div class="detail-title">
@@ -107,6 +108,7 @@
       <div class="kpi">
         <span class="kpi-label">{{ 'Grid import' if cat.key == 'grid' else 'Usage' }}</span>
         <span class="kpi-value">{{ cat.total_consumption | number(cat.decimals) }} <small>{{ cat.unit }}</small></span>
+        {% if solar %}<span class="kpi-sub">+ {{ solar.total_consumption | number(cat.decimals) }} {{ cat.unit }} solar</span>{% endif %}
       </div>
       <div class="kpi">
         <span class="kpi-label">Cost</span>
@@ -127,13 +129,14 @@
 
     <section class="card chart-card">
       <div class="chart-head">
-        <h2>Usage and cost per day</h2>
+        <h2>{{ 'Grid import, solar and cost per day' if solar else 'Usage and cost per day' }}</h2>
         <ul class="chart-legend">
-          <li><span class="legend-swatch legend-swatch--bar"></span>Usage in {{ cat.unit }} (left)</li>
-          {% if has_cost %}<li><svg class="legend-swatch--line" viewBox="0 0 18 10" width="18" height="10"><line x1="1" y1="5" x2="17" y2="5" stroke="#3b3a37" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="5" r="4" fill="#3b3a37" stroke="#fff" stroke-width="1.5"/></svg>Cost in {{ cat.currency }} (right)</li>{% endif %}
+          <li><span class="legend-swatch legend-swatch--bar"></span>{{ 'Grid import' if cat.key == 'grid' else 'Usage' }} ({{ cat.unit }})</li>
+          {% if solar %}<li><span class="legend-swatch legend-swatch--bar legend-swatch--solar"></span>Solar ({{ cat.unit }})</li>{% endif %}
+          {% if has_cost %}<li><svg class="legend-swatch--line" viewBox="0 0 18 10" width="18" height="10"><line x1="1" y1="5" x2="17" y2="5" stroke="#3b3a37" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="5" r="4" fill="#3b3a37" stroke="#fff" stroke-width="1.5"/></svg>Cost ({{ cat.currency }})</li>{% endif %}
         </ul>
       </div>
-      {{ daily_chart(cat) }}
+      {{ daily_chart(cat, report) }}
     </section>
 
     <footer class="page-footer">

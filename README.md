@@ -23,6 +23,15 @@ sources configured in **Settings → Dashboards → Energy**. No CSV export is
 needed. The self-consumption and self-sufficiency figures use the same
 calculation as the energy dashboard.
 
+Cost per day comes from the energy dashboard's cost tracking: the cost
+statistic you picked for a source, or the one Home Assistant computes from
+the price entity or fixed price set there. Sources without cost tracking get
+a usage-only chart. In the charts, the cost axis is the usage axis times the
+period's average price: a day's cost dot sits on top of its column when it was
+billed at the average price, above it on pricier days and below it on cheaper
+ones. The electricity chart also shows solar production per day, as a second
+column next to grid import.
+
 Every configured source counts. Several meters of one kind (e.g. three water
 meters, or two grid connections) are added up, and the card lists each meter
 with its own total. The list uses the name set in the energy dashboard, or

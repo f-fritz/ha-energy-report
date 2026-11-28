@@ -33,10 +33,24 @@ def _fix_macos_homebrew_library_path() -> None:
             break
 
 
-def _daily_chart(cat: CategorySummary) -> Markup:
+def solar_companion(cat: CategorySummary, report: ReportData) -> CategorySummary | None:
+    """The solar category to chart next to grid import, if there is any production."""
+    if cat.key != "grid":
+        return None
+    solar = next((c for c in report.categories if c.key == "solar"), None)
+    if solar and solar.unit == cat.unit and any(p.usage for p in solar.days):
+        return solar
+    return None
+
+
+def _daily_chart(cat: CategorySummary, report: ReportData) -> Markup:
+    solar = solar_companion(cat, report)
     return daily_usage_cost_chart(
         cat.days, unit=cat.unit, decimals=cat.decimals, currency=cat.currency,
         color=CATEGORY_COLORS.get(cat.key, "#52514e"),
+        companion=[p.usage for p in solar.days] if solar else None,
+        companion_color=CATEGORY_COLORS["solar"],
+        companion_label="solar",
     )
 
 
@@ -49,6 +63,7 @@ def render_html(report: ReportData) -> str:
     env.filters["number"] = fmt_number
     env.filters["money"] = fmt_money
     env.globals["daily_chart"] = _daily_chart
+    env.globals["solar_companion"] = solar_companion
     template = env.get_template("report.html.j2")
     return template.render(report=report)
 
