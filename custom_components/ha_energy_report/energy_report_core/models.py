@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from typing import NamedTuple
 
 # Daily readings per report type (e.g. "grid_consumption", "water_consumption_cost"),
 # each entity of the same type already summed: {type: {local date: value}}.
@@ -38,13 +39,28 @@ class DailyPoint:
     cost: float | None = None
 
 
+class DeviceReading(NamedTuple):
+    """An individual device's consumption in the period, as configured in the
+    energy dashboard: `parent` is the device whose meter also measures it
+    (`included_in_stat`), e.g. a room meter above the plugs in that room."""
+
+    id: str
+    name: str
+    total: float  # kWh
+    parent: str | None = None
+
+
 @dataclass
 class DeviceTotal:
-    """One individual device from the energy dashboard, e.g. the dishwasher."""
+    """One row of the device list: what only this device's meter measured.
+
+    For a device with sub-devices that's its total minus theirs (`is_rest`),
+    so the rows never overlap and add up to the measured consumption.
+    """
 
     name: str
     total: float  # kWh in the period
-    top_level: bool = True  # False: measured inside another device (included_in_stat)
+    is_rest: bool = False
 
 
 @dataclass
@@ -91,4 +107,4 @@ class ReportData:
         """Household consumption not covered by any (top-level) device."""
         if not self.devices or not self.household_consumption:
             return None
-        return max(0.0, self.household_consumption - sum(d.total for d in self.devices if d.top_level))
+        return max(0.0, self.household_consumption - sum(d.total for d in self.devices))

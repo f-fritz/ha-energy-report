@@ -7,7 +7,16 @@ from datetime import date, datetime, timedelta
 from itertools import groupby
 
 from .i18n import normalize_language
-from .models import CategorySummary, DailyData, DailyPoint, DeviceTotal, ReportData, SourceTotal, WeekBucket
+from .models import (
+    CategorySummary,
+    DailyData,
+    DailyPoint,
+    DeviceReading,
+    DeviceTotal,
+    ReportData,
+    SourceTotal,
+    WeekBucket,
+)
 
 CURRENCY = "EUR"
 
@@ -156,6 +165,25 @@ def build_categories(
     return summaries
 
 
+def own_consumption(readings: list[DeviceReading]) -> list[DeviceTotal]:
+    """Each device's own consumption, largest first, zeros left out.
+
+    A device whose meter also measures other devices (e.g. a room meter above
+    plugs) keeps only what its sub-devices don't measure. A sub-device whose
+    parent isn't configured counts as a top-level device.
+    """
+    ids = {r.id for r in readings}
+    children: dict[str, float] = {}
+    for r in readings:
+        if r.parent in ids and r.parent != r.id:
+            children[r.parent] = children.get(r.parent, 0.0) + max(r.total, 0.0)
+    rows = [
+        DeviceTotal(r.name, max(0.0, r.total - children.get(r.id, 0.0)), is_rest=r.id in children)
+        for r in readings
+    ]
+    return sorted((row for row in rows if row.total > 0), key=lambda row: row.total, reverse=True)
+
+
 def build_report(
     daily: DailyData,
     title: str,
@@ -167,7 +195,7 @@ def build_report(
     source_totals: dict[str, list[tuple[str, float]]] | None = None,
     generated_at: datetime | None = None,
     language: str = "en",
-    device_totals: list[tuple[str, float, bool]] | None = None,
+    device_totals: list[DeviceReading] | None = None,
 ) -> ReportData:
     """Build the report for `period_start`..`period_end` (inclusive).
 
@@ -203,11 +231,7 @@ def build_report(
             if key in by_key and any(p.usage is not None for p in by_key[key].days)
         ],
         language=normalize_language(language),
-        devices=sorted(
-            (DeviceTotal(name, total, top_level) for name, total, top_level in device_totals or [] if total > 0),
-            key=lambda d: d.total,
-            reverse=True,
-        ),
+        devices=own_consumption(device_totals or []),
         household_consumption=(
             sum(in_period["calculated_total_consumption"].values())
             if in_period.get("calculated_total_consumption")

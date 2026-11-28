@@ -252,6 +252,7 @@ def test_german_report_has_no_english_left():
 # ---------- devices ----------
 
 from energy_report_core.demo import demo_device_totals  # noqa: E402
+from energy_report_core.models import DeviceReading  # noqa: E402
 
 
 def _devices_section(html: str) -> str:
@@ -269,18 +270,45 @@ def test_devices_sorted_with_top_ten_and_rest(demo_report):
     assert "Share of household consumption" in section
 
 
-def test_untracked_ignores_nested_devices():
-    devices = [("Kitchen", 50.0, True), ("Coffee machine", 20.0, False), ("Fridge", 30.0, True), ("Idle", 0.0, True)]
+def test_devices_ranked_by_own_consumption():
+    """A room meter keeps what its plugs don't measure; rows add up without overlap."""
+    devices = [
+        DeviceReading("sensor.room", "Living room", 50.0),
+        DeviceReading("sensor.tv", "TV", 20.0, "sensor.room"),
+        DeviceReading("sensor.lamp", "Lamp", 10.0, "sensor.room"),
+        DeviceReading("sensor.fridge", "Fridge", 30.0),
+        DeviceReading("sensor.orphan", "Orphan plug", 5.0, "sensor.not_configured"),
+        DeviceReading("sensor.idle", "Idle", 0.0),
+    ]
     report = build_report(demo_daily_data(*JAN), "Demo", *JAN, device_totals=devices)
-    assert [d.name for d in report.devices] == ["Kitchen", "Fridge", "Coffee machine"]  # zero dropped
-    assert report.untracked_consumption == pytest.approx(report.household_consumption - 80.0)
+    assert [(d.name, d.total, d.is_rest) for d in report.devices] == [
+        ("Fridge", 30.0, False),
+        ("Living room", 20.0, True),  # 50 - TV 20 - lamp 10
+        ("TV", 20.0, False),
+        ("Lamp", 10.0, False),
+        ("Orphan plug", 5.0, False),  # parent not configured: counts on its own
+    ]
+    # Measured: room 50 + fridge 30 + orphan 5.
+    assert report.untracked_consumption == pytest.approx(report.household_consumption - 85.0)
     section = _devices_section(render_html(report))
     assert "<h2>Devices</h2>" in section and "more device" not in section
-    assert "Not measured by any device" in section
+    assert ">Living room (other)<" in section and "Not measured by any device" in section
+
+
+def test_plugs_measuring_more_than_their_room():
+    devices = [DeviceReading("r", "Room", 10.0), DeviceReading("p", "Plug", 12.0, "r")]
+    report = build_report(demo_daily_data(*JAN), "Demo", *JAN, device_totals=devices)
+    assert [(d.name, d.total) for d in report.devices] == [("Plug", 12.0)]  # room's rest clamped to 0
+
+
+def test_long_room_name_keeps_the_suffix():
+    devices = [DeviceReading("r", "A very long name for the ground floor living room", 10.0), DeviceReading("p", "Plug", 4.0, "r")]
+    svg = render_html(build_report(demo_daily_data(*JAN), "Demo", *JAN, device_totals=devices))
+    assert re.search(r">A very long name[^<]*… \(other\)<", svg)
 
 
 def test_one_more_device_is_singular():
-    devices = [(f"Device {i}", 100.0 - i, True) for i in range(11)]
+    devices = [DeviceReading(f"d{i}", f"Device {i}", 100.0 - i) for i in range(11)]
     section = _devices_section(render_html(build_report(demo_daily_data(*JAN), "Demo", *JAN, device_totals=devices)))
     assert "1 more device: 90.0 kWh" in section
 

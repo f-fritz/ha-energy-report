@@ -51,6 +51,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "other_device": "1 more device: {value}",
         "other_devices": "{count} more devices: {value}",
         "untracked": "Not measured by any device: {value}",
+        "device_rest": "{name} (other)",
         # Notifications
         "notify_title": "Energy report: {period}",
         "notify_ready": "The report is ready.",
@@ -100,6 +101,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "other_device": "1 weiteres Gerät: {value}",
         "other_devices": "{count} weitere Geräte: {value}",
         "untracked": "Von keinem Gerät erfasst: {value}",
+        "device_rest": "{name} (Rest)",
         "notify_title": "Energiebericht: {period}",
         "notify_ready": "Der Bericht ist fertig.",
         "notify_open": "Bericht öffnen",

@@ -11,7 +11,7 @@ import random
 from datetime import date, timedelta
 
 from .flows import add_calculated_flows
-from .models import DailyData
+from .models import DailyData, DeviceReading
 
 # Made-up tariffs, in EUR.
 GRID_PRICE = 0.31  # per kWh
@@ -55,29 +55,30 @@ def demo_daily_data(period_start: date, period_end: date, seed: int = 7) -> Dail
     return add_calculated_flows(data)
 
 
-# Made-up individual devices: (name, kWh per day, measured inside another device).
+# Made-up individual devices: (id, name, kWh per day, parent device id).
+# "Living room" is a room meter; the TV and lamp plugs are inside it.
 DEMO_DEVICES = [
-    ("Heat pump water heater", 1.8, False),
-    ("Dishwasher", 0.75, False),
-    ("Fridge", 0.7, False),
-    ("Tumble dryer", 0.65, False),
-    ("Kitchen sockets", 0.65, False),
-    ("Freezer", 0.55, False),
-    ("Washing machine", 0.5, False),
-    ("Office PC and monitors", 0.5, False),
-    ("Lighting", 0.4, False),
-    ("Oven", 0.4, False),
-    ("TV and media", 0.3, False),
-    ("Coffee machine", 0.25, True),  # part of "Kitchen sockets"
-    ("Network and router", 0.2, False),
+    ("sensor.heat_pump_water_heater", "Heat pump water heater", 1.8, None),
+    ("sensor.dishwasher", "Dishwasher", 0.75, None),
+    ("sensor.fridge", "Fridge", 0.7, None),
+    ("sensor.tumble_dryer", "Tumble dryer", 0.65, None),
+    ("sensor.living_room", "Living room", 1.1, None),
+    ("sensor.tv", "TV and media", 0.35, "sensor.living_room"),
+    ("sensor.lamps", "Living room lamps", 0.15, "sensor.living_room"),
+    ("sensor.freezer", "Freezer", 0.55, None),
+    ("sensor.washing_machine", "Washing machine", 0.5, None),
+    ("sensor.office", "Office PC and monitors", 0.5, None),
+    ("sensor.oven", "Oven", 0.4, None),
+    ("sensor.coffee_machine", "Coffee machine", 0.25, None),
+    ("sensor.router", "Network and router", 0.2, None),
 ]
 
 
-def demo_device_totals(period_start: date, period_end: date, seed: int = 11) -> list[tuple[str, float, bool]]:
-    """Period totals per demo device, (name, kWh, top level)."""
+def demo_device_totals(period_start: date, period_end: date, seed: int = 11) -> list[DeviceReading]:
+    """Period totals per demo device."""
     rng = random.Random(seed)
     days = (period_end - period_start).days + 1
     return [
-        (name, round(per_day * days * rng.uniform(0.8, 1.2), 2), not nested)
-        for name, per_day, nested in DEMO_DEVICES
+        DeviceReading(id_, name, round(per_day * days * rng.uniform(0.8, 1.2), 2), parent)
+        for id_, name, per_day, parent in DEMO_DEVICES
     ]

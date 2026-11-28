@@ -16,7 +16,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .energy_report_core.flows import add_calculated_flows
-from .energy_report_core.models import DailyData
+from .energy_report_core.models import DailyData, DeviceReading
 
 # Units the report cards expect (see energy_report_core/aggregate.py).
 ENERGY_UNITS = {"energy": "kWh", "volume": "m³"}
@@ -38,9 +38,8 @@ class EnergyData:
     unit_overrides: dict[str, str] = field(default_factory=dict)
     # Per-meter totals for the period: {type: [(display name, total), ...]}
     source_totals: dict[str, list[tuple[str, float]]] = field(default_factory=dict)
-    # Individual devices (energy dashboard order): (display name, kWh, top level).
-    # Not top level: measured inside another device (`included_in_stat`).
-    device_totals: list[tuple[str, float, bool]] = field(default_factory=list)
+    # Individual devices in energy dashboard order, with their parent device.
+    device_totals: list[DeviceReading] = field(default_factory=list)
 
 
 def energy_sources(prefs: dict[str, Any], cost_sensors: dict[str, str]) -> dict[str, list[Source]]:
@@ -166,10 +165,11 @@ async def async_load_energy_data(hass: HomeAssistant, period_start: date, period
         unit_overrides["gas"] = ENERGY_UNITS["energy"]
 
     device_totals = [
-        (
+        DeviceReading(
+            d["stat_consumption"],
             _display_name(hass, Source(d["stat_consumption"], d.get("name")), metadata),
             sum(changes.get(d["stat_consumption"], {}).values()),
-            not d.get("included_in_stat"),
+            d.get("included_in_stat"),
         )
         for d in devices
     ]

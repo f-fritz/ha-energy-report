@@ -295,6 +295,12 @@ def device_bar_chart(
         y = 2 + i * DEVICE_ROW
         mid = y + DEVICE_ROW / 2
         bar_w = max(2.0, device.total / largest * DEVICE_BAR_MAX)
+        name = tr("device_rest", name=device.name) if device.is_rest else device.name
+        if device.is_rest:  # shorten the name, never the "(other)" suffix
+            room = DEVICE_NAME_CHARS - len(tr("device_rest", name=""))
+            label = tr("device_rest", name=_truncate(device.name, room))
+        else:
+            label = _truncate(device.name, DEVICE_NAME_CHARS)
         value = f"{tr.number(device.total, decimals)} {unit}"
         if household:
             pct = tr.number(100 * device.total / household, 0)
@@ -307,9 +313,9 @@ def device_bar_chart(
             f"V{bottom - r:.2f}Q{bar_x + bar_w:.2f},{bottom:.2f} {bar_x + bar_w - r:.2f},{bottom:.2f}H{bar_x}Z"
         )
         parts.append(
-            f"<g><title>{escape(device.name)}: {escape(value)}</title>"
+            f"<g><title>{escape(name)}: {escape(value)}</title>"
             f'<rect x="0" y="{y}" width="{WIDTH}" height="{DEVICE_ROW}" fill="transparent" class="daily-chart-hit"/>'
-            f'<text x="0" y="{mid + 4:.2f}" font-size="11" fill="#0b0b0b">{escape(_truncate(device.name, DEVICE_NAME_CHARS))}</text>'
+            f'<text x="0" y="{mid + 4:.2f}" font-size="11" fill="#0b0b0b">{escape(label)}</text>'
             f'<path d="{path}" fill="{color}"/>'
             f'<text x="{bar_x + bar_w + 8:.2f}" y="{mid + 3.5:.2f}" font-size="10.5" fill="#52514e">{escape(value)}</text>'
             f"</g>"

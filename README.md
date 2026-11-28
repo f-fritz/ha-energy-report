@@ -37,7 +37,14 @@ The electricity page also lists the top 10 **individual devices** from the
 energy dashboard by consumption, with each one's share of the household's
 electricity use. Below the list: what the remaining devices used together, and
 how much no device measured (as the energy dashboard's "untracked
-consumption"; devices measured inside another device don't count twice).
+consumption").
+
+Devices measured inside another device (the *upstream device* set in the
+energy dashboard, e.g. plugs in a room with its own meter) count only once:
+each device is ranked by what only its own meter measured. A room meter's
+row is what its plugs don't account for, shown as e.g. "Living room
+(other)", and every plug has its own row. So the rows never overlap and the
+shares add up.
 The list only appears if individual devices are configured.
 
 Every configured source counts. Several meters of one kind (e.g. three water
