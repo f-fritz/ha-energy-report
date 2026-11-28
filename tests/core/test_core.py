@@ -166,3 +166,17 @@ def test_cost_dots_pinned_to_grid_segment_under_stacked_solar(demo_report):
     assert dots == pytest.approx(grid_tops, abs=0.02)
     assert [b + 2 for b in solar_bottoms] == pytest.approx(grid_tops, abs=0.02)  # 2px gap, solar on top
     assert "at avg €0.31/kWh" in svg
+
+
+@pytest.mark.parametrize(("maximum", "step"), [(6.23, 2), (12.49, 5), (1.84, 1), (11.8, 5), (0.3, 1), (230, 100)])
+def test_cost_ticks_are_whole_numbers(maximum, step):
+    from energy_report_core.charts import _integer_step
+
+    assert _integer_step(maximum) == step
+
+
+def test_cost_axis_labels_are_integers(demo_report):
+    for cat in demo_report.detail_pages:
+        svg = str(daily_usage_cost_chart(cat.days, unit=cat.unit, decimals=1, currency="EUR", color="#000"))
+        labels = re.findall(r">€([\d,.]+)<", svg)
+        assert labels and all(label.replace(",", "").isdigit() for label in labels), labels

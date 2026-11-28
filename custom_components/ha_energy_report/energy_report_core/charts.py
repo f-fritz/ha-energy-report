@@ -45,6 +45,14 @@ def _step_decimals(step: float) -> int:
     return 3
 
 
+def _integer_step(maximum: float) -> int:
+    """A whole-number 1/2/5 x 10^k step giving at most ~TICKS steps up to `maximum`."""
+    step = max(1.0, _nice_step(maximum))
+    if step != int(step):  # 2.5, 25, ... -> 5, 50, ...
+        step *= 2
+    return int(step)
+
+
 def _tick_label(value: float, decimals: int) -> str:
     if value >= 10_000:
         return f"{value / 1000:,.0f}K"
@@ -140,7 +148,6 @@ def daily_usage_cost_chart(
 
     # Gridlines and both axes' tick labels.
     u_dec = _step_decimals(u_step)
-    c_dec = 2 if avg_price or c_step < 10 else 0
     for i in range(TICKS + 1):
         y = baseline - i / TICKS * plot_h
         parts.append(
@@ -151,10 +158,18 @@ def daily_usage_cost_chart(
             f'<text x="{MARGIN_LEFT - 8}" y="{y + 3:.2f}" text-anchor="end" font-size="10" fill="{AXIS_TEXT}">'
             f"{escape(_tick_label(i * u_step, u_dec))}</text>"
         )
-        if has_cost:
+    # Cost ticks at whole currency units. The cost scale follows the average
+    # price, so they generally sit between the gridlines: each gets a short
+    # tick mark at the plot edge.
+    if has_cost:
+        step = _integer_step(c_max)
+        right = WIDTH - MARGIN_RIGHT
+        for k in range(0, int(c_max) + 1, step):
+            y = y_cost(k)
+            parts.append(f'<line x1="{right}" x2="{right + 4}" y1="{y:.2f}" y2="{y:.2f}" stroke="{AXIS_TEXT}" stroke-width="1"/>')
             parts.append(
-                f'<text x="{WIDTH - MARGIN_RIGHT + 8}" y="{y + 3:.2f}" font-size="10" fill="{AXIS_TEXT}">'
-                f"{escape(fmt_money(i * c_step, currency, c_dec))}</text>"
+                f'<text x="{right + 8}" y="{y + 3:.2f}" font-size="10" fill="{AXIS_TEXT}">'
+                f"{escape(fmt_money(k, currency, 0))}</text>"
             )
     # Axis titles above the tick columns.
     parts.append(
