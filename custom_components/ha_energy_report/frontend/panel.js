@@ -454,8 +454,25 @@ class EnergyReportPanel extends HTMLElement {
     doc.body.style.height = "auto";
     const page = doc.querySelector(".page");
     if (page) page.style.minHeight = "0";
+    this._addPrintStyle(doc);
     const contentHeight = Math.ceil(doc.body.getBoundingClientRect().height);
     frame.style.height = `${Math.max(contentHeight, this._main.clientHeight)}px`;
+  }
+
+  // The report's print CSS makes every page exactly one 297mm A4 sheet with
+  // no margin, which is right for the WeasyPrint PDF. A browser may print on
+  // a shorter area (Safari ignores @page size and margin; Letter paper; margins
+  // set in the print dialog), and then each page spills onto an extra, empty
+  // sheet. Let pages take their natural height here; break-before still starts
+  // each one on a new sheet.
+  _addPrintStyle(doc) {
+    if (doc.getElementById("panel-print-style")) return;
+    const style = doc.createElement("style");
+    style.id = "panel-print-style";
+    style.textContent = `@media print {
+      .page { height: auto; min-height: 0; overflow: visible; }
+    }`;
+    doc.head.append(style);
   }
 
   _print() {
