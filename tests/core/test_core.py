@@ -372,3 +372,14 @@ def test_gas_metered_in_kwh_is_not_converted():
 def test_gas_kwh_and_per_m2_in_german():
     html = render_html(build_report(demo_daily_data(*JAN), "Demo", *JAN, living_area=120, language="de"))
     assert "kWh bei 10,50 kWh/m³" in html and "Pro m² Wohnfläche" in html
+
+
+@pytest.mark.parametrize(
+    ("end", "expected"), [(date(2026, 1, 31), "2026-01"), (date(2026, 1, 15), "2026-01-01_2026-01-15")]
+)
+def test_document_title_is_the_period(end, expected):
+    """Browsers suggest the document title as the file name when printing."""
+    start = date(2026, 1, 1)
+    html = render_html(build_report(demo_daily_data(start, end), "Demo", start, end))
+    assert f"<title>{expected}</title>" in html
+    assert "<h1>Demo</h1>" in html

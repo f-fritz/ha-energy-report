@@ -33,7 +33,7 @@ from .const import (
 )
 from .energy_report_core.aggregate import DEFAULT_GAS_KWH_PER_M3, build_report
 from .energy_report_core.i18n import Translator
-from .energy_report_core.models import ReportData
+from .energy_report_core.models import ReportData, is_full_month, period_id
 from .energy_report_core.render import pdf_support_error, render_html, render_pdf_bytes
 from .statistics import async_load_energy_data
 
@@ -64,7 +64,7 @@ class GeneratedReport:
     @property
     def period_label(self) -> str:
         start, end = self.report.period_start, self.report.period_end
-        return Translator(self.report.language).period_label(start, end, _is_full_month(start, end))
+        return Translator(self.report.language).period_label(start, end, is_full_month(start, end))
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -115,15 +115,9 @@ def living_area(hass: HomeAssistant, entry: EnergyReportConfigEntry) -> float | 
     return area if area > 0 else None
 
 
-def _is_full_month(start: date, end: date) -> bool:
-    return start.day == 1 and end == start.replace(day=monthrange(start.year, start.month)[1])
-
-
 def report_id(start: date, end: date) -> str:
     """`2026-09` for a calendar month, else `2026-09-01_2026-09-15` (see REPORT_ID_RE)."""
-    if _is_full_month(start, end):
-        return f"{start:%Y-%m}"
-    return f"{start.isoformat()}_{end.isoformat()}"
+    return period_id(start, end)
 
 
 def output_dir(hass: HomeAssistant) -> Path:

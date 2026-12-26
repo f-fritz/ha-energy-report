@@ -207,7 +207,7 @@ async def test_german(hass: HomeAssistant, setup_integration, freezer):
     await hass.async_block_till_done(wait_background_tasks=True)
 
     html = Path(hass.config.path("energy_reports", "energy_report_2026-09.html")).read_text()
-    assert '<html lang="de">' in html and "<title>Energiebericht</title>" in html
+    assert '<html lang="de">' in html and "<title>2026-09</title>" in html and "<h1>Energiebericht</h1>" in html
     assert "1. September – 30. September 2026" in html
     assert "Strom" in html and "Netzbezug" in html and "90,00 €" in html
     (notification,) = persistent_notification._async_get_or_create_notifications(hass).values()

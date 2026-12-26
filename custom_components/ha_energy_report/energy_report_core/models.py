@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from calendar import monthrange
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import NamedTuple
@@ -9,6 +10,17 @@ from typing import NamedTuple
 # Daily readings per report type (e.g. "grid_consumption", "water_consumption_cost"),
 # each entity of the same type already summed: {type: {local date: value}}.
 type DailyData = dict[str, dict[date, float]]
+
+
+def is_full_month(start: date, end: date) -> bool:
+    return start.day == 1 and end == start.replace(day=monthrange(start.year, start.month)[1])
+
+
+def period_id(start: date, end: date) -> str:
+    """`2026-09` for a calendar month, else `2026-09-01_2026-09-15`."""
+    if is_full_month(start, end):
+        return f"{start:%Y-%m}"
+    return f"{start.isoformat()}_{end.isoformat()}"
 
 
 @dataclass
@@ -103,6 +115,12 @@ class ReportData:
     household_consumption: float | None = None
     # The home's living area in m², for usage per m² (None: not configured).
     living_area: float | None = None
+
+    @property
+    def period_id(self) -> str:
+        """The HTML document's title: browsers suggest it as the file name
+        when printing to PDF."""
+        return period_id(self.period_start, self.period_end)
 
     @property
     def untracked_consumption(self) -> float | None:

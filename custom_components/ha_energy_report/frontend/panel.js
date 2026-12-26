@@ -465,6 +465,9 @@ class EnergyReportPanel extends HTMLElement {
     const page = doc.querySelector(".page");
     if (page) page.style.minHeight = "0";
     this._addPrintStyle(doc);
+    // The file name suggested when printing to PDF. Reports generated before
+    // 0.9.2 have the report title here.
+    doc.title = this._selected;
     const contentHeight = Math.ceil(doc.body.getBoundingClientRect().height);
     frame.style.height = `${Math.max(contentHeight, this._main.clientHeight)}px`;
   }

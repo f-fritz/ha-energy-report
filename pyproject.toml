@@ -1,6 +1,6 @@
 [project]
 name = "ha-energy-report"
-version = "0.9.1"
+version = "0.9.2"
 description = "Monthly home energy report (grid, solar, water, gas) for Home Assistant"
 authors = [
     { name = "f-fritz", email = "ffritz2014@gmail.com" }
