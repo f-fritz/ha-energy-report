@@ -9,6 +9,7 @@ import pytest
 from energy_report_core.aggregate import build_report
 from energy_report_core.flows import add_calculated_flows, split_flows
 from energy_report_core.parser import load_readings
+from energy_report_core import render
 from energy_report_core.render import render_html
 
 SAMPLE = Path(__file__).parents[2] / "sample_data" / "energy.csv"
@@ -383,3 +384,18 @@ def test_document_title_is_the_period(end, expected):
     html = render_html(build_report(demo_daily_data(start, end), "Demo", start, end))
     assert f"<title>{expected}</title>" in html
     assert "<h1>Demo</h1>" in html
+
+
+def test_print_colors_match_the_charts():
+    """Every chart color darkened for paper occurs in the charts and has the
+    same replacement in the print rules of styles.css and panel.js."""
+    html = render_html(build_report(demo_daily_data(*JAN), "Demo", *JAN, device_totals=demo_device_totals(*JAN)))
+    body = html[html.index("<body") :]
+    package = Path(render.__file__).parent
+    css = (package / "templates" / "styles.css").read_text()
+    panel = (package.parent / "frontend" / "panel.js").read_text()
+    for screen, paper in render.PRINT_CHART_COLORS.items():
+        assert screen in body
+        prop, color = paper.replace('"', "").split("=")
+        for source in (css, panel):
+            assert re.search(re.escape(f"[{screen}]") + r"[^{}]*\{ " + f"{prop}: {color}; }}", source), screen

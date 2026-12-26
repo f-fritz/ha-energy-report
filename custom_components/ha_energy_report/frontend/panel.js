@@ -478,7 +478,7 @@ class EnergyReportPanel extends HTMLElement {
   // set in the print dialog), and then each page spills onto an extra, empty
   // sheet. Let pages take their natural height here; break-before still starts
   // each one on a new sheet.
-  // The ink-saving rules repeat styles.css for reports generated before it had them.
+  // The color rules repeat styles.css for reports generated before it had them.
   _addPrintStyle(doc) {
     if (doc.getElementById("panel-print-style")) return;
     const style = doc.createElement("style");
@@ -486,7 +486,17 @@ class EnergyReportPanel extends HTMLElement {
     style.textContent = `@media print {
       .page { height: auto; min-height: 0; overflow: visible; }
       html, body { background: #fff; }
-      .card, .kpi { box-shadow: none; border-color: rgba(11, 11, 11, 0.15); }
+      .card, .kpi { box-shadow: none; border-color: #8a8a8a; }
+      .page-header, .card-sources, .sparkline { border-color: #8a8a8a; }
+      .sparkline { height: 64px; }
+      .period, .generated, .version, .card-label, .card-unit, .card-price-ref,
+      .card-avg, .card-stat-row, .card-footnote, .card-sources, .spark-label,
+      .kpi-label, .kpi-value small, .kpi-sub, .chart-legend, .chart-sub,
+      .page-footer p { color: #2b2b2b; }
+      svg text[fill="#898781"], svg text[fill="#52514e"] { fill: #2b2b2b; }
+      svg text[fill="#b5b3ad"] { fill: #5c5c5c; }
+      svg line[stroke="#e6e5e0"] { stroke: #b0b0b0; }
+      svg line[stroke="#898781"] { stroke: #5c5c5c; }
     }`;
     doc.head.append(style);
   }

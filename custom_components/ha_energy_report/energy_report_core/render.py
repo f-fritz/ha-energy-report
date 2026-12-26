@@ -28,6 +28,15 @@ def report_version() -> str:
     except (OSError, ValueError, KeyError):
         return "unknown"
 
+# Darker chart text and lines for the PDF. Browsers get these from the print
+# rules in styles.css, which WeasyPrint doesn't apply inside an SVG.
+PRINT_CHART_COLORS = {
+    'fill="#898781"': 'fill="#2b2b2b"',
+    'fill="#52514e"': 'fill="#2b2b2b"',
+    'fill="#b5b3ad"': 'fill="#5c5c5c"',
+    'stroke="#e6e5e0"': 'stroke="#b0b0b0"',
+    'stroke="#898781"': 'stroke="#5c5c5c"',
+}
 # Category accents, kept in sync with styles.css.
 CATEGORY_COLORS = {"grid": "#2a78d6", "solar": "#eda100", "water": "#1baf7a", "gas": "#e34948"}
 
@@ -123,6 +132,8 @@ def render_pdf_bytes(html: str) -> bytes:
     _fix_macos_homebrew_library_path()
     from weasyprint import HTML  # imported lazily: heavy + optional
 
+    for screen, paper in PRINT_CHART_COLORS.items():
+        html = html.replace(screen, paper)
     return HTML(string=html, base_url=str(TEMPLATES_DIR)).write_pdf()
 
 

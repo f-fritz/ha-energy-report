@@ -236,9 +236,13 @@ body {
   display: flex;
   align-items: flex-end;
   gap: 5px;
-  height: 44px;
+  height: 64px; /* the tallest bar (40px), its label and the padding */
   border-top: 1px solid rgba(11, 11, 11, 0.06);
   padding-top: 8px;
+}
+
+.sparkline + .card-stat-row {
+  margin-top: 10px;
 }
 
 .spark-bar-wrap {
@@ -488,17 +492,23 @@ body {
   }
 }
 
-/* ---------- paper and PDF: no page tint or shadows, to save ink ---------- */
+/* ---------- paper and PDF ---------- */
 
+/* No page tint or shadows, to save ink; darker text, outlines and chart
+   lines, as light greys are hard to read on paper. The chart rules match the
+   colors set in charts.py. WeasyPrint doesn't apply them inside an SVG, so
+   PRINT_CHART_COLORS in render.py repeats them for the PDF. Keep both, and
+   _addPrintStyle in panel.js, in sync. */
 @media print {
-  html, body {
-    background: #ffffff;
-  }
-
-  /* White cards on white paper need a slightly stronger outline. */
-  .card,
-  .kpi {
-    box-shadow: none;
-    border-color: rgba(11, 11, 11, 0.15);
-  }
+  html, body { background: #ffffff; }
+  .card, .kpi { box-shadow: none; border-color: #8a8a8a; }
+  .page-header, .card-sources, .sparkline { border-color: #8a8a8a; }
+  .period, .generated, .version, .card-label, .card-unit, .card-price-ref,
+  .card-avg, .card-stat-row, .card-footnote, .card-sources, .spark-label,
+  .kpi-label, .kpi-value small, .kpi-sub, .chart-legend, .chart-sub,
+  .page-footer p { color: #2b2b2b; }
+  svg text[fill="#898781"], svg text[fill="#52514e"] { fill: #2b2b2b; }
+  svg text[fill="#b5b3ad"] { fill: #5c5c5c; }
+  svg line[stroke="#e6e5e0"] { stroke: #b0b0b0; }
+  svg line[stroke="#898781"] { stroke: #5c5c5c; }
 }
