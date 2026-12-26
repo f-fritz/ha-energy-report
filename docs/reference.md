@@ -148,6 +148,16 @@ configured under **Settings → Dashboards → Energy**. No CSV export is needed
   its plugs don't account for, shown as e.g. *Living room (other)*. If the
   plugs read more than the room, the room's row is left out; a device whose
   upstream device isn't configured counts on its own.
+- **Gas in kWh:** gas metered in m³ is converted with the factor from the
+  options (default 10.5 kWh/m³), shown with "≈" as it's approximate. On your
+  gas bill it's the calorific value (*Brennwert*, around 11–11.5 kWh/m³)
+  times the volume correction factor (*Zustandszahl*, around 0.95), and it
+  changes a little from bill to bill. Gas metered in kWh is shown as it is.
+- **Per m² of living area:** the period's gas usage (in kWh, or in m³ with
+  the conversion set to 0) divided by the living area entity's state when
+  the report is generated. A state in ft² is converted; an unavailable or
+  non-numeric state leaves the figure out. Regenerated reports use the
+  current living area.
 
 ## Languages
 

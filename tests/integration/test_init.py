@@ -14,7 +14,13 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_capture_events, async_fire_time_changed
 
-from custom_components.ha_energy_report.const import CONF_ADMIN_ONLY, DOMAIN, EVENT_REPORT_GENERATED
+from custom_components.ha_energy_report.const import (
+    CONF_ADMIN_ONLY,
+    CONF_GAS_KWH_PER_M3,
+    CONF_LIVING_AREA_ENTITY,
+    DOMAIN,
+    EVENT_REPORT_GENERATED,
+)
 
 PANELS = "frontend_panels"  # homeassistant.components.frontend.DATA_PANELS
 
@@ -124,6 +130,30 @@ async def test_generate_action_custom_period(hass: HomeAssistant, setup_integrat
     assert notification["title"] == "Energy report: 2026-09-07 – 2026-09-13"
 
 
+@pytest.mark.parametrize(
+    ("state", "unit", "per_m2"),
+    [
+        ("100", "m²", "1.1 kWh/m²"),  # 7 days x 1.5 m³ x 10 kWh/m³ / 100 m²
+        ("1076.39", "ft²", "1.1 kWh/m²"),  # the same 100 m² in ft²
+        ("unavailable", "m²", None),
+        ("lots", None, None),
+    ],
+)
+async def test_gas_in_kwh_and_per_living_area(hass: HomeAssistant, setup_integration, state, unit, per_m2):
+    hass.states.async_set("sensor.living_area", state, {"unit_of_measurement": unit} if unit else {})
+    hass.config_entries.async_update_entry(
+        setup_integration,
+        options={**setup_integration.options, CONF_GAS_KWH_PER_M3: 10, CONF_LIVING_AREA_ENTITY: "sensor.living_area"},
+    )
+    await hass.async_block_till_done()
+    html = Path((await _generate(hass, "2026-09-07", "2026-09-13"))["html_path"]).read_text()
+    assert "≈ 105 kWh at 10.00 kWh/m³" in html
+    if per_m2:
+        assert per_m2 in html
+    else:
+        assert "m² living area" not in html
+
+
 async def test_generate_action_rejects_reversed_period(hass: HomeAssistant, setup_integration):
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call(
@@ -224,6 +254,25 @@ async def test_api_lists_and_serves_reports(hass: HomeAssistant, setup_integrati
     assert response.headers["Content-Type"].startswith("text/html")
     assert response.headers["Cache-Control"] == "no-store"
     assert "Our Home" in await response.text()
+
+
+async def test_api_serves_signed_links(
+    hass: HomeAssistant, setup_integration, hass_ws_client, hass_client_no_auth
+):
+    """The panel prints on iOS by opening a signed link, which carries no token."""
+    await _generate(hass, "2026-09-01", "2026-09-30")
+    ws = await hass_ws_client()
+    await ws.send_json(
+        {"id": 1, "type": "auth/sign_path", "path": "/api/ha_energy_report/reports/2026-09.html", "expires": 3600}
+    )
+    signed = (await ws.receive_json())["result"]["path"]
+    client = await hass_client_no_auth()
+    response = await client.get(signed)
+    assert response.status == 200
+    assert "Our Home" in await response.text()
+    # The signature is only good for the path it was made for.
+    other = signed.replace("2026-09.html", "2026-09.pdf")
+    assert (await client.get(other)).status == 401
 
 
 @pytest.mark.parametrize(

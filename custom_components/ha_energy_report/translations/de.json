@@ -11,13 +11,17 @@
           "title": "Berichtstitel",
           "schedule_time": "Uhrzeit des Monatsberichts",
           "notify_services": "Benachrichtigen, wenn der Monatsbericht fertig ist",
-          "admin_only": "Nur Administratoren dürfen Berichte ansehen"
+          "admin_only": "Nur Administratoren dürfen Berichte ansehen",
+          "gas_kwh_per_m3": "Gas: kWh pro m³",
+          "living_area_entity": "Wohnfläche"
         },
         "data_description": {
           "title": "Wird in der Kopfzeile des Berichts angezeigt. Bleibt der Standardtitel „Energy Report“ stehen, erscheint er im Bericht in der Sprache von Home Assistant.",
           "schedule_time": "Wann der Bericht am 1. jedes Monats erstellt wird.",
           "notify_services": "Benachrichtigungsaktionen, die eine Zusammenfassung und einen Link zum Bericht erhalten, z. B. mobile_app_dein_telefon oder persistent_notification. Zum Öffnen des Links ist eine Anmeldung bei Home Assistant nötig. Leer lassen für keine Benachrichtigung.",
-          "admin_only": "Blendet die Seite Energieberichte für Benutzer ohne Administratorrechte aus und sperrt deren Zugriff auf die Berichtsdateien."
+          "admin_only": "Blendet die Seite Energieberichte für Benutzer ohne Administratorrechte aus und sperrt deren Zugriff auf die Berichtsdateien.",
+          "gas_kwh_per_m3": "In m³ gemessenes Gas wird zusätzlich ungefähr in kWh angezeigt. Der Faktor steht auf der Gasrechnung als Brennwert × Zustandszahl (meist etwa 10–11). 0 zeigt nur m³.",
+          "living_area_entity": "Ein Sensor oder eine Zahl mit der Wohnfläche in m², für den Gasverbrauch pro m². Wird beim Erstellen eines Berichts gelesen."
         }
       }
     }
@@ -30,13 +34,17 @@
           "title": "Berichtstitel",
           "schedule_time": "Uhrzeit des Monatsberichts",
           "notify_services": "Benachrichtigen, wenn der Monatsbericht fertig ist",
-          "admin_only": "Nur Administratoren dürfen Berichte ansehen"
+          "admin_only": "Nur Administratoren dürfen Berichte ansehen",
+          "gas_kwh_per_m3": "Gas: kWh pro m³",
+          "living_area_entity": "Wohnfläche"
         },
         "data_description": {
           "title": "Wird in der Kopfzeile des Berichts angezeigt. Bleibt der Standardtitel „Energy Report“ stehen, erscheint er im Bericht in der Sprache von Home Assistant.",
           "schedule_time": "Wann der Bericht am 1. jedes Monats erstellt wird.",
           "notify_services": "Benachrichtigungsaktionen, die eine Zusammenfassung und einen Link zum Bericht erhalten, z. B. mobile_app_dein_telefon oder persistent_notification. Zum Öffnen des Links ist eine Anmeldung bei Home Assistant nötig. Leer lassen für keine Benachrichtigung.",
-          "admin_only": "Blendet die Seite Energieberichte für Benutzer ohne Administratorrechte aus und sperrt deren Zugriff auf die Berichtsdateien."
+          "admin_only": "Blendet die Seite Energieberichte für Benutzer ohne Administratorrechte aus und sperrt deren Zugriff auf die Berichtsdateien.",
+          "gas_kwh_per_m3": "In m³ gemessenes Gas wird zusätzlich ungefähr in kWh angezeigt. Der Faktor steht auf der Gasrechnung als Brennwert × Zustandszahl (meist etwa 10–11). 0 zeigt nur m³.",
+          "living_area_entity": "Ein Sensor oder eine Zahl mit der Wohnfläche in m², für den Gasverbrauch pro m². Wird beim Erstellen eines Berichts gelesen."
         }
       }
     }

@@ -15,7 +15,10 @@
         <h1>{{ report.title }}</h1>
         <p class="period">{{ tr.date_range(report.period_start, report.period_end) }}</p>
       </div>
-      <p class="generated">{{ tr('generated', datetime=tr.date_time(report.generated_at)) }}</p>
+      <div class="meta">
+        <p class="version">v{{ version }}</p>
+        <p class="generated">{{ tr('generated', datetime=tr.date_time(report.generated_at)) }}</p>
+      </div>
     </header>
 
     <section class="card-grid">
@@ -63,10 +66,19 @@
         </div>
         {% endif %}
 
+        {% if cat.extra.per_m2 is defined %}
+        <div class="card-stat-row">
+          <span class="card-stat-label">{{ tr('per_living_area') }}</span>
+          <span class="card-stat-value">{{ tr('per_m2', value=cat.extra.per_m2 | number(1), unit='kWh' if (cat.extra.kwh_approx is defined or cat.unit == 'kWh') else cat.unit) }}</span>
+        </div>
+        {% endif %}
+
         {% if cat.key == 'grid' and cat.extra.exported %}
         <p class="card-footnote">{{ tr('exported_to_grid', value=cat.extra.exported | number(1)) }}</p>
         {% elif cat.key == 'solar' and cat.extra.self_consumed is defined %}
         <p class="card-footnote">{{ tr('solar_split', direct=cat.extra.self_consumed | number(0), battery=cat.extra.to_battery | number(0), exported=cat.extra.to_grid | number(0)) }}</p>
+        {% elif cat.extra.kwh_approx is defined %}
+        <p class="card-footnote">{{ tr('gas_kwh_approx', value=cat.extra.kwh_approx | number(0), factor=cat.extra.kwh_factor | number(2)) }}</p>
         {% endif %}
 
         {% if cat.sources|length > 1 %}
@@ -108,11 +120,14 @@
         <span class="kpi-label">{{ tr('grid_import' if cat.key == 'grid' else 'usage') }}</span>
         <span class="kpi-value">{{ cat.total_consumption | number(cat.decimals) }} <small>{{ cat.unit }}</small></span>
         {% if solar %}<span class="kpi-sub">{{ tr('plus_solar', value=solar.total_consumption | number(cat.decimals), unit=cat.unit) }}</span>{% endif %}
+        {% if cat.extra.kwh_approx is defined %}<span class="kpi-sub">{{ tr('kwh_approx', value=cat.extra.kwh_approx | number(0)) }}</span>{% endif %}
+        {% if cat.extra.per_m2 is defined %}<span class="kpi-sub">{{ tr('per_m2', value=cat.extra.per_m2 | number(1), unit='kWh' if (cat.extra.kwh_approx is defined or cat.unit == 'kWh') else cat.unit) }}</span>{% endif %}
       </div>
       <div class="kpi">
         <span class="kpi-label">{{ tr('cost') }}</span>
         <span class="kpi-value">{{ (cat.total_cost | money(cat.currency)) if cat.total_cost is not none else '–' }}</span>
         {% if cat.price_per_unit is not none %}<span class="kpi-sub">{{ tr('average_price', price=cat.price_per_unit | money(cat.currency), unit=cat.price_unit) }}</span>{% endif %}
+        {% if cat.extra.price_per_kwh is defined %}<span class="kpi-sub">{{ tr('price_per_kwh_approx', price=cat.extra.price_per_kwh | money(cat.currency, 3)) }}</span>{% endif %}
       </div>
       <div class="kpi">
         <span class="kpi-label">{{ tr('per_day') }}</span>

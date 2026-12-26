@@ -101,6 +101,8 @@ class ReportData:
     devices: list[DeviceTotal] = field(default_factory=list)
     # Household electricity consumption (grid + solar + battery - export), kWh.
     household_consumption: float | None = None
+    # The home's living area in m², for usage per m² (None: not configured).
+    living_area: float | None = None
 
     @property
     def untracked_consumption(self) -> float | None:

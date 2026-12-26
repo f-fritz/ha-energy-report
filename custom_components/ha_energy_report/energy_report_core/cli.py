@@ -10,7 +10,7 @@ from calendar import monthrange
 from datetime import date
 from pathlib import Path
 
-from .aggregate import build_report
+from .aggregate import DEFAULT_GAS_KWH_PER_M3, build_report
 from .demo import demo_daily_data, demo_device_totals
 from .i18n import SUPPORTED, Translator
 from .flows import add_calculated_flows
@@ -29,7 +29,13 @@ def main() -> None:
         "--demo", metavar="YYYY-MM", nargs="?", const="2026-01",
         help="Use synthetic demo data for that month instead of a CSV (default 2026-01)",
     )
+    parser.add_argument(
+        "--gas-kwh-per-m3", type=float, default=DEFAULT_GAS_KWH_PER_M3,
+        help=f"Convert gas in m³ to approximate kWh with this factor, 0 for none (default {DEFAULT_GAS_KWH_PER_M3})",
+    )
+    parser.add_argument("--living-area", type=float, help="Living area in m², for gas usage per m²")
     args = parser.parse_args()
+    home = {"gas_kwh_per_m3": args.gas_kwh_per_m3, "living_area": args.living_area}
     title = args.title or Translator(args.language)("default_title")
 
     if args.demo is None and not Path(args.csv).exists():
@@ -41,14 +47,14 @@ def main() -> None:
         end = date(year, month, monthrange(year, month)[1])
         report = build_report(
             demo_daily_data(start, end), title=title, period_start=start, period_end=end, language=args.language,
-            device_totals=demo_device_totals(start, end),
+            device_totals=demo_device_totals(start, end), **home,
         )
     else:
         daily = load_readings(args.csv)
         if not any(key.startswith("calculated_") for key in daily):
             daily = add_calculated_flows(daily)
         report = build_report(
-            daily, title=title, source_totals=load_source_totals(args.csv), language=args.language
+            daily, title=title, source_totals=load_source_totals(args.csv), language=args.language, **home
         )
 
     if args.html_only:

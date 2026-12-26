@@ -10,6 +10,11 @@ from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResu
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    EntitySelector,
+    EntitySelectorConfig,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -19,6 +24,8 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_ADMIN_ONLY,
+    CONF_GAS_KWH_PER_M3,
+    CONF_LIVING_AREA_ENTITY,
     CONF_NOTIFY_SERVICES,
     CONF_SCHEDULE_TIME,
     CONF_TITLE,
@@ -26,6 +33,7 @@ from .const import (
     DEFAULT_TITLE,
     DOMAIN,
 )
+from .energy_report_core.aggregate import DEFAULT_GAS_KWH_PER_M3
 
 
 def _options_schema(hass: HomeAssistant, current: dict[str, Any]) -> vol.Schema:
@@ -47,6 +55,15 @@ def _options_schema(hass: HomeAssistant, current: dict[str, Any]) -> vol.Schema:
                 )
             ),
             vol.Required(CONF_ADMIN_ONLY, default=current.get(CONF_ADMIN_ONLY, False)): BooleanSelector(),
+            vol.Required(
+                CONF_GAS_KWH_PER_M3, default=current.get(CONF_GAS_KWH_PER_M3, DEFAULT_GAS_KWH_PER_M3)
+            ): NumberSelector(
+                NumberSelectorConfig(min=0, max=20, step=0.01, unit_of_measurement="kWh/m³", mode=NumberSelectorMode.BOX)
+            ),
+            # A suggested value rather than a default, so the field can be cleared.
+            vol.Optional(
+                CONF_LIVING_AREA_ENTITY, description={"suggested_value": current.get(CONF_LIVING_AREA_ENTITY)}
+            ): EntitySelector(EntitySelectorConfig(domain=["sensor", "input_number", "number"])),
         }
     )
 

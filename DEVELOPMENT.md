@@ -41,7 +41,10 @@ uv pip install -p .venv-ha pytest-homeassistant-custom-component home-assistant-
 
 The Energy Reports page (`frontend/panel.js`) isn't covered by these tests.
 It was checked in Chrome against a local Home Assistant 2026.10, including
-switching to a newly generated report.
+switching to a newly generated report. On iPhone and iPad, **Print** opens
+the report's PDF (or HTML) through a signed link instead, because printing a
+framed report does nothing there; that path is covered by an integration test
+for the signed link only, not on a device.
 
 ## Project layout
 

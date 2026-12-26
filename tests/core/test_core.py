@@ -322,3 +322,53 @@ def test_devices_in_german():
     section = _devices_section(render_html(report))
     assert "Top 10 Geräte" in section and "3 weitere Geräte" in section and "Anteil am Hausverbrauch" in section
     assert re.search(r"\d+,\d kWh · \d+ %", section)
+
+
+# ---------- gas in kWh, usage per m² ----------
+
+
+def _gas(report):
+    return next(c for c in report.categories if c.key == "gas")
+
+
+def test_gas_in_m3_is_converted_to_approximate_kwh(demo_report):
+    gas = _gas(demo_report)
+    assert gas.unit == "m³"
+    assert gas.extra["kwh_factor"] == 10.5
+    assert gas.extra["kwh_approx"] == pytest.approx(gas.total_consumption * 10.5)
+    assert gas.extra["price_per_kwh"] == pytest.approx(gas.total_cost / gas.extra["kwh_approx"])
+    assert "per_m2" not in gas.extra  # no living area given
+    html = render_html(demo_report)
+    assert "kWh at 10.50 kWh/m³" in html and "/kWh" in html and "m² living area" not in html
+
+
+def test_gas_conversion_can_be_turned_off():
+    gas = _gas(build_report(demo_daily_data(*JAN), "Demo", *JAN, gas_kwh_per_m3=0))
+    assert "kwh_approx" not in gas.extra and "price_per_kwh" not in gas.extra
+
+
+def test_gas_per_m2_of_living_area():
+    report = build_report(demo_daily_data(*JAN), "Demo", *JAN, gas_kwh_per_m3=10, living_area=125)
+    gas = _gas(report)
+    assert report.living_area == 125
+    assert gas.extra["per_m2"] == pytest.approx(gas.total_consumption * 10 / 125)
+    html = render_html(report)
+    assert "Per m² living area" in html and f"{gas.extra['per_m2']:.1f} kWh/m²" in html
+
+
+def test_gas_per_m2_without_conversion_stays_in_m3():
+    gas = _gas(build_report(demo_daily_data(*JAN), "Demo", *JAN, gas_kwh_per_m3=0, living_area=100))
+    assert gas.extra["per_m2"] == pytest.approx(gas.total_consumption / 100)
+    assert "m³/m²" in render_html(build_report(demo_daily_data(*JAN), "Demo", *JAN, gas_kwh_per_m3=0, living_area=100))
+
+
+def test_gas_metered_in_kwh_is_not_converted():
+    report = build_report(demo_daily_data(*JAN), "Demo", *JAN, unit_overrides={"gas": "kWh"}, living_area=100)
+    gas = _gas(report)
+    assert "kwh_approx" not in gas.extra
+    assert gas.extra["per_m2"] == pytest.approx(gas.total_consumption / 100)
+
+
+def test_gas_kwh_and_per_m2_in_german():
+    html = render_html(build_report(demo_daily_data(*JAN), "Demo", *JAN, living_area=120, language="de"))
+    assert "kWh bei 10,50 kWh/m³" in html and "Pro m² Wohnfläche" in html

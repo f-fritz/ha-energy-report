@@ -18,6 +18,9 @@ or save as PDF.**
   made you.
 - **A page for each of electricity, gas and water:** usage and cost for every
   day of the month, with solar stacked onto the electricity chart.
+- **Gas in kWh too:** gas metered in m³ is also shown in approximate kWh and
+  price per kWh, comparable with gas tariffs, and per m² of living area if
+  you set it.
 - **Your biggest consumers:** the top 10 devices from your energy dashboard
   and their share of your electricity use.
 - **Automatic every month:** on the 1st, for the previous month. Or for any
@@ -48,6 +51,8 @@ be set up, as the report uses its sources, prices and devices.
 | Time of the monthly report | 07:00 | When the report is created on the 1st |
 | Notify when the monthly report is ready | none | Where to send the notification, e.g. your phone via the companion app |
 | Only administrators can view reports | off | Hide the reports from users who aren't administrators |
+| Gas: kWh per m³ | 10.5 | Shows gas metered in m³ also in approximate kWh; take the factor from your gas bill, 0 for m³ only |
+| Living area | none | A sensor or number with your living area in m², for gas usage per m² |
 
 You can change them anytime under **Configure** on the integration.
 

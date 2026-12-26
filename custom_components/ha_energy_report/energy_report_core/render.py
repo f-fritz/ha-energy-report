@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -15,6 +17,16 @@ from .i18n import Translator
 from .models import CategorySummary, ReportData
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
+# The integration's manifest: its version is printed on the report.
+MANIFEST = Path(__file__).resolve().parent.parent / "manifest.json"
+
+
+@lru_cache(maxsize=1)
+def report_version() -> str:
+    try:
+        return json.loads(MANIFEST.read_text())["version"]
+    except (OSError, ValueError, KeyError):
+        return "unknown"
 
 # Category accents, kept in sync with styles.css.
 CATEGORY_COLORS = {"grid": "#2a78d6", "solar": "#eda100", "water": "#1baf7a", "gas": "#e34948"}
@@ -85,6 +97,7 @@ def render_html(report: ReportData) -> str:
     env.globals["device_chart"] = _device_chart
     env.globals["TOP_DEVICES"] = TOP_DEVICES
     env.globals["solar_companion"] = solar_companion
+    env.globals["version"] = report_version()
     template = env.get_template("report.html.j2")
     return template.render(report=report)
 

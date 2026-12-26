@@ -12,12 +12,15 @@ from pathlib import Path
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_GAS_KWH_PER_M3,
+    CONF_LIVING_AREA_ENTITY,
     CONF_NOTIFY_SERVICES,
     CONF_TITLE,
     DEFAULT_TITLE,
@@ -28,7 +31,7 @@ from .const import (
     PANEL_URL_PATH,
     REPORT_ID_RE,
 )
-from .energy_report_core.aggregate import build_report
+from .energy_report_core.aggregate import DEFAULT_GAS_KWH_PER_M3, build_report
 from .energy_report_core.i18n import Translator
 from .energy_report_core.models import ReportData
 from .energy_report_core.render import pdf_support_error, render_html, render_pdf_bytes
@@ -84,6 +87,32 @@ def report_title(hass: HomeAssistant, entry: EnergyReportConfigEntry) -> str:
     """The configured title; the untouched default is shown in the report's language."""
     title = entry.options.get(CONF_TITLE, DEFAULT_TITLE)
     return translator(hass)("default_title") if title == DEFAULT_TITLE else title
+
+
+# Area units a living area sensor may report, in m².
+AREA_UNITS_IN_M2 = {"m²": 1.0, "m2": 1.0, "ft²": 0.09290304, "ft2": 0.09290304}
+
+
+def living_area(hass: HomeAssistant, entry: EnergyReportConfigEntry) -> float | None:
+    """The living area in m² from the configured entity's current state, or
+    None if none is configured or its state isn't a usable area."""
+    entity_id = entry.options.get(CONF_LIVING_AREA_ENTITY)
+    if not entity_id:
+        return None
+    state = hass.states.get(entity_id)
+    if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        _LOGGER.warning("Living area entity %s has no state, leaving out usage per m²", entity_id)
+        return None
+    unit = state.attributes.get("unit_of_measurement")
+    factor = AREA_UNITS_IN_M2.get(unit, 1.0) if unit else 1.0
+    if unit and unit not in AREA_UNITS_IN_M2:
+        _LOGGER.warning("Living area entity %s is in %s, not m²; reading it as m²", entity_id, unit)
+    try:
+        area = float(state.state) * factor
+    except ValueError:
+        _LOGGER.warning("Living area entity %s isn't a number (%s), leaving out usage per m²", entity_id, state.state)
+        return None
+    return area if area > 0 else None
 
 
 def _is_full_month(start: date, end: date) -> bool:
@@ -204,6 +233,8 @@ async def async_generate_report(
             generated_at=dt_util.now(),
             language=hass.config.language,
             device_totals=energy.device_totals,
+            gas_kwh_per_m3=entry.options.get(CONF_GAS_KWH_PER_M3, DEFAULT_GAS_KWH_PER_M3),
+            living_area=living_area(hass, entry),
         )
         rid = report_id(period_start, period_end)
         directory = output_dir(hass)

@@ -9,6 +9,8 @@ CONF_TITLE = "title"
 CONF_SCHEDULE_TIME = "schedule_time"
 CONF_NOTIFY_SERVICES = "notify_services"
 CONF_ADMIN_ONLY = "admin_only"
+CONF_GAS_KWH_PER_M3 = "gas_kwh_per_m3"
+CONF_LIVING_AREA_ENTITY = "living_area_entity"
 
 DEFAULT_TITLE = "Energy Report"
 # Long-term statistics for the month's last hour are compiled a few minutes

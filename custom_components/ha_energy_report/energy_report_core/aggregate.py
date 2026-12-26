@@ -20,6 +20,12 @@ from .models import (
 
 CURRENCY = "EUR"
 
+# Approximate energy content of natural gas as billed: calorific value
+# (Brennwert, ~11.0-11.5 kWh/m³ for H-gas) times the volume correction factor
+# (Zustandszahl, ~0.93-0.97). Gas bills state both; the product varies by
+# supplier and region, so the report labels converted figures as approximate.
+DEFAULT_GAS_KWH_PER_M3 = 10.5
+
 
 @dataclass(frozen=True)
 class CategoryConfig:
@@ -91,10 +97,14 @@ def build_categories(
     currency: str = CURRENCY,
     unit_overrides: dict[str, str] | None = None,
     source_totals: dict[str, list[tuple[str, float]]] | None = None,
+    gas_kwh_per_m3: float | None = None,
+    living_area: float | None = None,
 ) -> list[CategorySummary]:
     """`unit_overrides` maps a category key to the unit its data is actually in
     (e.g. {"gas": "kWh"} for an energy-metered gas source). `source_totals`
-    maps a consumption type to its individual meters' (name, total)."""
+    maps a consumption type to its individual meters' (name, total).
+    `gas_kwh_per_m3` converts gas metered in m³ to approximate kWh;
+    `living_area` (m²) adds the gas usage per m²."""
     num_days = (period_end - period_start).days + 1
     summaries: list[CategorySummary] = []
 
@@ -139,6 +149,8 @@ def build_categories(
         elif cfg.key == "grid":
             exported = _total(daily, "grid_return")
             extra["exported"] = exported
+        elif cfg.key == "gas" and total_consumption:
+            extra |= _gas_extra(unit, total_consumption, total_cost, gas_kwh_per_m3, living_area)
 
         summaries.append(
             CategorySummary(
@@ -163,6 +175,29 @@ def build_categories(
         )
 
     return summaries
+
+
+def _gas_extra(
+    unit: str,
+    total: float,
+    total_cost: float | None,
+    kwh_per_m3: float | None,
+    living_area: float | None,
+) -> dict[str, float]:
+    """Approximate kWh (`kwh_approx`, with the `kwh_factor` used) and price per
+    kWh for gas metered in m³, and usage per m² of living area (`per_m2`, in
+    kWh when known, else in the gas unit)."""
+    extra: dict[str, float] = {}
+    kwh = total if unit == "kWh" else None
+    if unit == "m³" and kwh_per_m3 and kwh_per_m3 > 0:
+        kwh = total * kwh_per_m3
+        extra["kwh_approx"] = kwh
+        extra["kwh_factor"] = kwh_per_m3
+        if total_cost is not None:
+            extra["price_per_kwh"] = total_cost / kwh
+    if living_area and living_area > 0:
+        extra["per_m2"] = (kwh if kwh is not None else total) / living_area
+    return extra
 
 
 def own_consumption(readings: list[DeviceReading]) -> list[DeviceTotal]:
@@ -196,6 +231,8 @@ def build_report(
     generated_at: datetime | None = None,
     language: str = "en",
     device_totals: list[DeviceReading] | None = None,
+    gas_kwh_per_m3: float | None = DEFAULT_GAS_KWH_PER_M3,
+    living_area: float | None = None,
 ) -> ReportData:
     """Build the report for `period_start`..`period_end` (inclusive).
 
@@ -217,6 +254,8 @@ def build_report(
         currency=currency,
         unit_overrides=unit_overrides,
         source_totals=source_totals,
+        gas_kwh_per_m3=gas_kwh_per_m3,
+        living_area=living_area,
     )
     by_key = {c.key: c for c in categories}
     return ReportData(
@@ -237,4 +276,5 @@ def build_report(
             if in_period.get("calculated_total_consumption")
             else None
         ),
+        living_area=living_area if living_area and living_area > 0 else None,
     )

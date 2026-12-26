@@ -11,6 +11,16 @@
 const DOMAIN = "ha_energy_report";
 const API = `${DOMAIN}/reports`; // relative to /api/
 const YEARS_BACK = 5;
+// How long a signed report link (for printing on iOS) stays valid, seconds.
+const SIGNED_URL_TTL = 3600;
+
+// iPhone and iPad (iPadOS reports itself as a Mac, but with touch). There,
+// print() on a framed report does nothing (the Home Assistant app's web view
+// doesn't print at all), so the Print button opens the report on its own,
+// where the share sheet offers Print.
+const IS_IOS =
+  /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 // UI texts per language (the panel follows the user's language setting).
 const STRINGS = {
@@ -266,11 +276,9 @@ class EnergyReportPanel extends HTMLElement {
     this._yearSelect.replaceChildren(
       ...Array.from({ length: YEARS_BACK + 1 }, (_, i) => new Option(String(year - i), String(year - i))),
     );
-    // Default: the previous (complete) month.
-    const previous = month === 1 ? { y: year - 1, m: 12 } : { y: year, m: month - 1 };
-    if (previous.y < year - YEARS_BACK) previous.y = year - YEARS_BACK;
-    this._yearSelect.value = String(previous.y);
-    this._monthSelect.value = String(previous.m);
+    // Default: the current month (generated up to today).
+    this._yearSelect.value = String(year);
+    this._monthSelect.value = String(month);
     this._updateGenerateButton();
   }
 
@@ -414,6 +422,7 @@ class EnergyReportPanel extends HTMLElement {
       history.replaceState(history.state, "", url);
     }
     this._revokePdf();
+    this._printUrl = null;
     this._printButton.hidden = true;
     this._pdfButton.hidden = !report.pdf;
     this._showMessage(this._t("loading"));
@@ -441,6 +450,7 @@ class EnergyReportPanel extends HTMLElement {
     this._main.replaceChildren(frame);
     this._frame = frame;
     this._printButton.hidden = false;
+    if (IS_IOS) this._signPrintUrl(report);
   }
 
   // Make the frame as tall as the report, so the panel has a single scrollbar.
@@ -465,18 +475,54 @@ class EnergyReportPanel extends HTMLElement {
   // set in the print dialog), and then each page spills onto an extra, empty
   // sheet. Let pages take their natural height here; break-before still starts
   // each one on a new sheet.
+  // The ink-saving rules repeat styles.css for reports generated before it had them.
   _addPrintStyle(doc) {
     if (doc.getElementById("panel-print-style")) return;
     const style = doc.createElement("style");
     style.id = "panel-print-style";
     style.textContent = `@media print {
       .page { height: auto; min-height: 0; overflow: visible; }
+      html, body { background: #fff; }
+      .card, .kpi { box-shadow: none; border-color: rgba(11, 11, 11, 0.15); }
     }`;
     doc.head.append(style);
   }
 
   _print() {
-    this._frame?.contentWindow?.print();
+    if (!IS_IOS) {
+      this._frame?.contentWindow?.print();
+      return;
+    }
+    // window.open() must run in the tap itself, or Safari blocks it, so the
+    // signed link is made in advance (_signPrintUrl) and renewed before it
+    // expires.
+    const report = this._reports.find((r) => r.id === this._selected);
+    if (this._printUrl && Date.now() < this._printUrl.validUntil) {
+      window.open(this._printUrl.url, "_blank");
+    } else if (report) {
+      this._signPrintUrl(report).then(() => this._printUrl && window.open(this._printUrl.url, "_blank"));
+    }
+  }
+
+  // A link to the report's PDF (or HTML, if there's none) that works without
+  // the access token, which a newly opened page can't send. Home Assistant
+  // signs it for the logged-in user; it expires after SIGNED_URL_TTL.
+  async _signPrintUrl(report) {
+    const ext = report.pdf ? "pdf" : "html";
+    try {
+      const { path } = await this._hass.callWS({
+        type: "auth/sign_path",
+        path: `/api/${API}/${encodeURIComponent(report.id)}.${ext}`,
+        expires: SIGNED_URL_TTL,
+      });
+      if (this._selected !== report.id) return;
+      this._printUrl = {
+        url: this._hass.hassUrl ? this._hass.hassUrl(path) : path,
+        validUntil: Date.now() + (SIGNED_URL_TTL - 60) * 1000,
+      };
+    } catch (err) {
+      console.warn("Energy report: couldn't sign the print link", err);
+    }
   }
 
   async _downloadPdf() {
