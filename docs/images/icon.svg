@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Source of custom_components/ha_energy_report/brand/*.png; colors as in styles.css -->
+  <rect width="256" height="256" rx="56" fill="#2a78d6"/>
+  <path d="M70 28h82l48 48v138a14 14 0 0 1-14 14H70a14 14 0 0 1-14-14V42a14 14 0 0 1 14-14z" fill="#fff"/>
+  <path d="M152 28l48 48h-36a12 12 0 0 1-12-12z" fill="#b5d1f2"/>
+  <path d="M116 46L78 98h24l-8 38 40-54h-25z" fill="#eda100" stroke="#eda100" stroke-width="4" stroke-linejoin="round"/>
+  <g>
+    <path d="M74 208v-36a6 6 0 0 1 6-6h12a6 6 0 0 1 6 6v36z" fill="#2a78d6"/>
+    <path d="M102 208v-52a6 6 0 0 1 6-6h12a6 6 0 0 1 6 6v52z" fill="#eda100"/>
+    <path d="M130 208v-74a6 6 0 0 1 6-6h12a6 6 0 0 1 6 6v74z" fill="#1baf7a"/>
+    <path d="M158 208v-96a6 6 0 0 1 6-6h12a6 6 0 0 1 6 6v96z" fill="#e34948"/>
+  </g>
+</svg>
