@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from .fmt import currency_symbol
+from .models import is_full_month, is_full_year
 
 SUPPORTED = ("en", "de")
 
@@ -27,6 +28,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "detail.water": "Water",
         "self_consumed": "{pct}% self-consumed",
         "weekly_average": "avg {value} {unit}/wk",
+        "monthly_average": "avg {value} {unit}/mo",
         "self_sufficiency": "Self-sufficiency",
         "exported_to_grid": "{value} kWh exported to grid",
         "solar_split": "{direct} kWh direct + {battery} kWh to battery, {exported} kWh exported",
@@ -38,10 +40,16 @@ STRINGS: dict[str, dict[str, str]] = {
         "per_day": "Per day",
         "cost_per_day": "{cost} per day",
         "highest_day": "Highest day",
+        "per_month": "Per month",
+        "cost_per_month": "{cost} per month",
+        "highest_month": "Highest month",
         "plus_solar": "+ {value} {unit} solar",
         "chart_title": "Usage and cost per day",
         "chart_title_solar": "Grid import, solar and cost per day",
         "chart_aria": "Usage and cost per day",
+        "chart_title_month": "Usage and cost per month",
+        "chart_title_solar_month": "Grid import, solar and cost per month",
+        "chart_aria_month": "Usage and cost per month",
         "no_data": "no data",
         "tooltip_solar": "solar",
         "devices_title": "Top {count} devices",
@@ -86,6 +94,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "detail.water": "Wasser",
         "self_consumed": "{pct} % Eigenverbrauch",
         "weekly_average": "Ø {value} {unit}/Wo.",
+        "monthly_average": "Ø {value} {unit}/Mon.",
         "self_sufficiency": "Autarkie",
         "exported_to_grid": "{value} kWh ins Netz eingespeist",
         "solar_split": "{direct} kWh direkt + {battery} kWh in die Batterie, {exported} kWh eingespeist",
@@ -97,10 +106,16 @@ STRINGS: dict[str, dict[str, str]] = {
         "per_day": "Pro Tag",
         "cost_per_day": "{cost} pro Tag",
         "highest_day": "Höchster Tag",
+        "per_month": "Pro Monat",
+        "cost_per_month": "{cost} pro Monat",
+        "highest_month": "Höchster Monat",
         "plus_solar": "+ {value} {unit} Solar",
         "chart_title": "Verbrauch und Kosten pro Tag",
         "chart_title_solar": "Netzbezug, Solar und Kosten pro Tag",
         "chart_aria": "Verbrauch und Kosten pro Tag",
+        "chart_title_month": "Verbrauch und Kosten pro Monat",
+        "chart_title_solar_month": "Netzbezug, Solar und Kosten pro Monat",
+        "chart_aria_month": "Verbrauch und Kosten pro Monat",
         "no_data": "keine Daten",
         "tooltip_solar": "Solar",
         "devices_title": "Top {count} Geräte",
@@ -189,9 +204,13 @@ class Translator:
         """"September 2026" / "September 2026"."""
         return f"{self.month(d)} {d.year}"
 
+    def month_short(self, d: date) -> str:
+        """"Sep" / "Sept."."""
+        return MONTHS_SHORT[self.language][d.month - 1]
+
     def short_date(self, d: date) -> str:
         """"Jan 17" / "17. Jan."."""
-        short = MONTHS_SHORT[self.language][d.month - 1]
+        short = self.month_short(d)
         return f"{d.day}. {short}" if self.language == "de" else f"{short} {d.day}"
 
     def weekday_date(self, d: date) -> str:
@@ -212,6 +231,8 @@ class Translator:
             return f"{dt:%d.%m.%Y}, {dt:%H:%M}"
         return f"{dt:%Y-%m-%d %H:%M}"
 
-    def period_label(self, start: date, end: date, full_month: bool) -> str:
-        """Notification label: a month name for calendar months, else ISO dates."""
-        return self.month_year(start) if full_month else f"{start.isoformat()} – {end.isoformat()}"
+    def period_label(self, start: date, end: date) -> str:
+        """Notification label: the calendar year or month, else ISO dates."""
+        if is_full_year(start, end):
+            return str(start.year)
+        return self.month_year(start) if is_full_month(start, end) else f"{start.isoformat()} – {end.isoformat()}"

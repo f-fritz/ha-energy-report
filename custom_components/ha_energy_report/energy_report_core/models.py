@@ -16,8 +16,22 @@ def is_full_month(start: date, end: date) -> bool:
     return start.day == 1 and end == start.replace(day=monthrange(start.year, start.month)[1])
 
 
+def is_full_year(start: date, end: date) -> bool:
+    return (start.month, start.day) == (1, 1) and end == date(start.year, 12, 31)
+
+
+def is_monthly(start: date, end: date) -> bool:
+    """Whether a report shows one bar per month instead of per day: a year, a
+    year so far (from February on), or any period longer than two months."""
+    if (start.year, start.month) == (end.year, end.month):
+        return False
+    return (start.month, start.day) == (1, 1) or (end - start).days >= 62
+
+
 def period_id(start: date, end: date) -> str:
-    """`2026-09` for a calendar month, else `2026-09-01_2026-09-15`."""
+    """`2026` for a calendar year, `2026-09` for a month, else `2026-09-01_2026-09-15`."""
+    if is_full_year(start, end):
+        return f"{start:%Y}"
     if is_full_month(start, end):
         return f"{start:%Y-%m}"
     return f"{start.isoformat()}_{end.isoformat()}"
@@ -25,7 +39,7 @@ def period_id(start: date, end: date) -> str:
 
 @dataclass
 class WeekBucket:
-    """One calendar week's total within the report period."""
+    """One calendar week's (or month's, see is_monthly) total within the report period."""
 
     label: str  # e.g. "Jul 6-12" (English; the template formats start/end per language)
     total: float
@@ -44,7 +58,8 @@ class SourceTotal:
 
 @dataclass
 class DailyPoint:
-    """One day of a category's detail page. None means "no data for that day"."""
+    """One day (or month, by its first day) of a category's detail page. None
+    means "no data"."""
 
     day: date
     usage: float | None
@@ -89,12 +104,18 @@ class CategorySummary:
     price_per_unit: float | None = None
     price_unit: str = ""
     weekly_average: float = 0.0
+    # Per average-length month, counting only days with data.
+    monthly_average: float = 0.0
+    monthly_cost_average: float | None = None
+    # The overview card's bars: weeks, or months in a monthly report.
     weeks: list[WeekBucket] = field(default_factory=list)
     extra: dict[str, float] = field(default_factory=dict)
     # Individual meters, in energy dashboard order (empty for CSV input without names).
     sources: list[SourceTotal] = field(default_factory=list)
     # Every day of the period, for the detail page's chart.
     days: list[DailyPoint] = field(default_factory=list)
+    # The same per month, only in a monthly report.
+    months: list[DailyPoint] = field(default_factory=list)
 
 
 @dataclass
@@ -121,6 +142,10 @@ class ReportData:
         """The HTML document's title: browsers suggest it as the file name
         when printing to PDF."""
         return period_id(self.period_start, self.period_end)
+
+    @property
+    def monthly(self) -> bool:
+        return is_monthly(self.period_start, self.period_end)
 
     @property
     def untracked_consumption(self) -> float | None:

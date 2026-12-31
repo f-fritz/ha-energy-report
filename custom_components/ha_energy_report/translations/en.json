@@ -88,7 +88,7 @@
       "fields": {
         "report_id": {
           "name": "Report",
-          "description": "The report to delete, e.g. 2026-09 for a month or 2026-09-01_2026-09-15 for another range."
+          "description": "The report to delete, e.g. 2026-09 for a month, 2026 for a year or 2026-09-01_2026-09-15 for another range."
         },
         "all": {
           "name": "All reports",

@@ -26,20 +26,20 @@ const IS_IOS =
 const STRINGS = {
   en: {
     title: "Energy Reports",
-    report: "Report",
+    period: "Month or year",
+    year: "Year {year}",
+    show: "Show",
     print: "Print",
     downloadPdf: "Download PDF",
-    newReport: "New report:",
-    month: "Month",
-    year: "Year",
+    soFar: "{label} (so far)",
+    noReport: "No report for this period yet.",
     generate: "Generate",
-    generateMonthSoFar: "Generate (month so far)",
     generating: "Generating…",
     generated: "Generated: {label}",
     generateFailed: "Generating failed: {error}",
     adminOnly: "Only administrators can view energy reports.",
     loadReportsFailed: "Couldn't load the reports ({error}).",
-    noReports: "No reports yet. Pick a month above and press Generate.",
+    noReports: "No reports yet. Pick a month or year above and press Generate.",
     loading: "Loading…",
     loadReportFailed: "Couldn't load the report ({error}).",
     downloadFailed: "Couldn't download the PDF ({error}).",
@@ -52,20 +52,20 @@ const STRINGS = {
   },
   de: {
     title: "Energieberichte",
-    report: "Bericht",
+    period: "Monat oder Jahr",
+    year: "Jahr {year}",
+    show: "Anzeigen",
     print: "Drucken",
     downloadPdf: "PDF herunterladen",
-    newReport: "Neuer Bericht:",
-    month: "Monat",
-    year: "Jahr",
+    soFar: "{label} (bis heute)",
+    noReport: "Für diesen Zeitraum gibt es noch keinen Bericht.",
     generate: "Erstellen",
-    generateMonthSoFar: "Erstellen (Monat bis heute)",
     generating: "Wird erstellt …",
     generated: "Erstellt: {label}",
     generateFailed: "Erstellen fehlgeschlagen: {error}",
     adminOnly: "Nur Administratoren dürfen Energieberichte ansehen.",
     loadReportsFailed: "Die Berichte konnten nicht geladen werden ({error}).",
-    noReports: "Noch keine Berichte. Wähle oben einen Monat und tippe auf Erstellen.",
+    noReports: "Noch keine Berichte. Wähle oben einen Monat oder ein Jahr und tippe auf Erstellen.",
     loading: "Wird geladen …",
     loadReportFailed: "Der Bericht konnte nicht geladen werden ({error}).",
     downloadFailed: "Das PDF konnte nicht heruntergeladen werden ({error}).",
@@ -83,7 +83,7 @@ class EnergyReportPanel extends HTMLElement {
     super();
     this._reports = null;
     this._selected = null;
-    this._pdfUrl = null;
+    this._periods = [];
     this.attachShadow({ mode: "open" }).innerHTML = `
       <style>
         :host {
@@ -159,36 +159,32 @@ class EnergyReportPanel extends HTMLElement {
       <header>
         <ha-menu-button></ha-menu-button>
         <h1 data-i18n="title"></h1>
-        <select id="picker" hidden data-i18n-label="report"></select>
-        <button id="print" hidden data-i18n="print"></button>
-        <button id="pdf" hidden data-i18n="downloadPdf"></button>
       </header>
       <div class="toolbar" id="toolbar" hidden>
-        <label for="month" data-i18n="newReport"></label>
-        <select id="month" data-i18n-label="month"></select>
-        <select id="year" data-i18n-label="year"></select>
-        <button id="generate" class="primary" data-i18n="generate"></button>
+        <select id="period" data-i18n-label="period"></select>
+        <button id="show" data-i18n="show"></button>
+        <button id="print" data-i18n="print"></button>
+        <button id="pdf" hidden data-i18n="downloadPdf"></button>
+        <button id="generate" data-i18n="generate"></button>
         <span id="status" class="status" role="status"></span>
         <button id="regenerate" class="end" hidden data-i18n="regenerateAll"></button>
       </div>
       <main id="main"></main>
     `;
     const $ = (id) => this.shadowRoot.getElementById(id);
-    this._picker = $("picker");
+    this._periodSelect = $("period");
+    this._showButton = $("show");
     this._printButton = $("print");
     this._pdfButton = $("pdf");
     this._toolbar = $("toolbar");
-    this._monthSelect = $("month");
-    this._yearSelect = $("year");
     this._generateButton = $("generate");
     this._regenerateButton = $("regenerate");
     this._status = $("status");
     this._main = $("main");
-    this._picker.addEventListener("change", () => this._select(this._picker.value, true));
+    this._periodSelect.addEventListener("change", () => this._periodChanged());
+    this._showButton.addEventListener("click", () => this._show());
     this._printButton.addEventListener("click", () => this._print());
     this._pdfButton.addEventListener("click", () => this._downloadPdf());
-    this._monthSelect.addEventListener("change", () => this._updateGenerateButton());
-    this._yearSelect.addEventListener("change", () => this._updateGenerateButton());
     this._generateButton.addEventListener("click", () => this._generate());
     this._regenerateButton.addEventListener("click", () => this._regenerateAll());
     // Re-fit the report frame when the available width changes (reflow).
@@ -203,7 +199,6 @@ class EnergyReportPanel extends HTMLElement {
     if (first) {
       this._applyTexts();
       this._showMessage(this._t("loading"));
-      this._setUpMonthPicker();
       this._load();
     }
   }
@@ -219,10 +214,6 @@ class EnergyReportPanel extends HTMLElement {
     if (this._generating) return;
     const requested = this._requestedReport();
     if (this._reports && requested && requested !== this._selected) this._select(requested, false);
-  }
-
-  disconnectedCallback() {
-    this._revokePdf();
   }
 
   _updateMenuButton() {
@@ -264,52 +255,150 @@ class EnergyReportPanel extends HTMLElement {
     }).format(new Date());
   }
 
-  // ---------- generating ----------
+  // ---------- choosing a period ----------
 
-  _setUpMonthPicker() {
-    const [year, month] = this._today().split("-").map(Number);
-    const monthName = (m) =>
-      new Date(Date.UTC(2000, m - 1, 1)).toLocaleDateString(this._lang(), { month: "long", timeZone: "UTC" });
-    this._monthSelect.replaceChildren(
-      ...Array.from({ length: 12 }, (_, i) => new Option(monthName(i + 1), String(i + 1))),
+  // Everything the selector offers, newest first: the last years, each followed
+  // by its months, and the existing reports for other periods. `report` is the period's
+  // existing report, if any.
+  _listPeriods() {
+    const reports = this._reports || [];
+    const today = this._today();
+    const [thisYear, thisMonth] = today.split("-").map(Number);
+    const pad = (n) => String(n).padStart(2, "0");
+    const lastOfMonth = (year, month) => `${year}-${pad(month)}-${pad(new Date(Date.UTC(year, month, 0)).getUTCDate())}`;
+    const calendar = reports.filter((r) => !r.id.includes("_")).map((r) => r.id);
+    const months = new Set(calendar.filter((id) => id.includes("-")));
+    const years = new Set(calendar.filter((id) => !id.includes("-")));
+    for (let y = thisYear; y >= thisYear - YEARS_BACK; y--) {
+      // In January the year so far is the month so far.
+      if (y < thisYear || thisMonth > 1) years.add(String(y));
+      for (let m = y === thisYear ? thisMonth : 12; m >= 1; m--) months.add(`${y}-${pad(m)}`);
+    }
+
+    const used = new Set();
+    const periods = [...months].map((id) => {
+      const [year, month] = id.split("-").map(Number);
+      const start = `${id}-01`;
+      const lastDay = lastOfMonth(year, month);
+      const current = start <= today && today < lastDay;
+      let report = reports.find((r) => r.id === id);
+      if (!report && today.startsWith(id)) {
+        // The running month's report so far (the list is newest first).
+        report = reports.find((r) => r.id.startsWith(`${start}_`) && r.period_end <= lastDay);
+      }
+      if (report) used.add(report.id);
+      const label = this._label({ id, period_start: start });
+      return {
+        value: id,
+        label: current ? this._t("soFar", { label }) : label,
+        start,
+        end: current ? today : lastDay,
+        report,
+      };
+    });
+    for (const id of years) {
+      const start = `${id}-01-01`;
+      const lastDay = `${id}-12-31`;
+      const current = start <= today && today < lastDay;
+      let report = reports.find((r) => r.id === id);
+      if (!report && today.startsWith(id)) {
+        // The year so far. One that ends with a month may be e.g. a quarter
+        // (see superseded_ids in generator.py) and is listed by itself.
+        report = reports.find((r) => {
+          if (!r.id.startsWith(`${start}_`) || r.period_end > lastDay || r.period_end <= `${id}-01-31`) return false;
+          const [year, month] = r.period_end.split("-").map(Number);
+          return r.period_end === today || r.period_end !== lastOfMonth(year, month);
+        });
+      }
+      if (report) used.add(report.id);
+      const label = this._label({ id });
+      periods.push({
+        value: id,
+        label: current ? this._t("soFar", { label }) : label,
+        start,
+        end: current ? today : lastDay,
+        report,
+        year: true,
+      });
+    }
+    for (const report of reports) {
+      if (used.has(report.id)) continue;
+      periods.push({
+        value: report.id,
+        label: this._label(report),
+        start: report.period_start,
+        end: report.period_end,
+        report,
+      });
+    }
+    // Within a year: the year itself first. Same start: the longer period first.
+    return periods.sort(
+      (a, b) =>
+        b.start.slice(0, 4).localeCompare(a.start.slice(0, 4)) ||
+        Number(!!b.year) - Number(!!a.year) ||
+        b.start.localeCompare(a.start) ||
+        b.end.localeCompare(a.end),
     );
-    this._yearSelect.replaceChildren(
-      ...Array.from({ length: YEARS_BACK + 1 }, (_, i) => new Option(String(year - i), String(year - i))),
-    );
-    // Default: the current month (generated up to today).
-    this._yearSelect.value = String(year);
-    this._monthSelect.value = String(month);
-    this._updateGenerateButton();
+  }
+
+  // Fill the selector, keeping the choice; a tick marks existing reports.
+  _updatePeriods() {
+    const chosen = this._periodSelect.value;
+    this._periods = this._listPeriods();
+    const years = new Map();
+    for (const period of this._periods) {
+      const year = period.start.slice(0, 4);
+      if (!years.has(year)) {
+        const group = document.createElement("optgroup");
+        group.label = year;
+        years.set(year, group);
+      }
+      years.get(year).append(new Option(period.label + (period.report ? " ✓" : ""), period.value));
+    }
+    this._periodSelect.replaceChildren(...years.values());
+    const current = this._today().slice(0, 7);
+    this._periodSelect.value = this._periods.some((p) => p.value === chosen) ? chosen : current;
+    this._updateButtons();
   }
 
   _chosenPeriod() {
-    const year = Number(this._yearSelect.value);
-    const month = Number(this._monthSelect.value);
-    const pad = (n) => String(n).padStart(2, "0");
-    const start = `${year}-${pad(month)}-01`;
-    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-    const today = this._today();
-    let end = `${year}-${pad(month)}-${pad(lastDay)}`;
-    if (start > today) return null; // future month
-    if (end > today) end = today; // current month: up to today
-    const partial = end !== `${year}-${pad(month)}-${pad(lastDay)}`;
-    // The report id the integration gives this period (see generator.report_id).
-    const id = partial ? `${start}_${end}` : `${year}-${pad(month)}`;
-    return { start, end, partial, id };
+    return this._periods.find((p) => p.value === this._periodSelect.value);
   }
 
-  _updateGenerateButton() {
+  _periodChanged() {
+    this._updateButtons();
+    this._setStatus(this._chosenPeriod()?.report ? "" : this._t("noReport"));
+  }
+
+  _updateButtons() {
     const period = this._chosenPeriod();
+    const report = period?.report;
+    this._showButton.disabled = !report;
+    this._printButton.disabled = !report;
+    this._pdfButton.hidden = !report?.pdf;
     this._generateButton.disabled = !period || this._generating;
     this._regenerateButton.disabled = this._generating;
-    this._generateButton.textContent = this._t(period?.partial ? "generateMonthSoFar" : "generate");
+    // Highlight the likely next step.
+    this._showButton.classList.toggle("primary", !!report);
+    this._generateButton.classList.toggle("primary", !report);
+    if (IS_IOS && report) this._signPrintUrl(report);
   }
 
+  async _show() {
+    const report = this._chosenPeriod()?.report;
+    if (!report) return;
+    this._setStatus("");
+    await this._select(report.id, true);
+  }
+
+  // ---------- generating ----------
+
   async _generate() {
+    this._updatePeriods(); // the page may have been open since yesterday
     const period = this._chosenPeriod();
     if (!period) return;
     this._generating = true;
-    this._updateGenerateButton();
+    this._updateButtons();
     this._setStatus(this._t("generating"));
     try {
       const result = await this._hass.callWS({
@@ -319,7 +408,7 @@ class EnergyReportPanel extends HTMLElement {
         service_data: { start_date: period.start, end_date: period.end },
         return_response: true,
       });
-      const id = result?.response?.report_id || period.id;
+      const id = result?.response?.report_id;
       await this._load(id);
       const report = this._reports?.find((r) => r.id === id);
       this._setStatus(this._t("generated", { label: report ? this._label(report) : id }));
@@ -327,7 +416,7 @@ class EnergyReportPanel extends HTMLElement {
       this._setStatus(this._t("generateFailed", { error: err?.message || err?.code || err }), true);
     } finally {
       this._generating = false;
-      this._updateGenerateButton();
+      this._updateButtons();
     }
   }
 
@@ -335,7 +424,7 @@ class EnergyReportPanel extends HTMLElement {
     const count = this._reports?.length || 0;
     if (!count || !confirm(this._t("regenerateConfirm", { count }))) return;
     this._generating = true;
-    this._updateGenerateButton();
+    this._updateButtons();
     this._setStatus(this._t("regenerating"));
     try {
       const result = await this._hass.callWS({
@@ -358,7 +447,7 @@ class EnergyReportPanel extends HTMLElement {
       this._setStatus(this._t("generateFailed", { error: err?.message || err?.code || err }), true);
     } finally {
       this._generating = false;
-      this._updateGenerateButton();
+      this._updateButtons();
     }
   }
 
@@ -386,19 +475,19 @@ class EnergyReportPanel extends HTMLElement {
     }
     this._toolbar.hidden = false;
     this._regenerateButton.hidden = !this._reports.length;
+    this._printUrl = null; // a regenerated report may have gained or lost its PDF
+    this._updatePeriods();
     if (!this._reports.length) {
-      this._picker.hidden = true;
       this._showMessage(this._t("noReports"));
       return;
     }
-    this._picker.replaceChildren(...this._reports.map((report) => new Option(this._label(report), report.id)));
-    this._picker.hidden = false;
     const requested = selectId || this._requestedReport();
     const initial = this._reports.some((r) => r.id === requested) ? requested : this._reports[0].id;
     await this._select(initial, requested !== initial || selectId !== null);
   }
 
   _label(report) {
+    if (!report.id.includes("-")) return this._t("year", { year: report.id });
     const date = (iso) => new Date(`${iso}T00:00:00Z`);
     if (!report.id.includes("_")) {
       return date(report.period_start).toLocaleDateString(this._lang(), {
@@ -415,16 +504,14 @@ class EnergyReportPanel extends HTMLElement {
     const report = this._reports.find((r) => r.id === id);
     if (!report) return;
     this._selected = id;
-    this._picker.value = id;
+    const period = this._periods.find((p) => p.report?.id === id);
+    if (period) this._periodSelect.value = period.value;
+    this._updateButtons();
     if (updateUrl) {
       const url = new URL(window.location.href);
       url.searchParams.set("report", id);
       history.replaceState(history.state, "", url);
     }
-    this._revokePdf();
-    this._printUrl = null;
-    this._printButton.hidden = true;
-    this._pdfButton.hidden = !report.pdf;
     this._showMessage(this._t("loading"));
 
     let html;
@@ -445,12 +532,15 @@ class EnergyReportPanel extends HTMLElement {
     // size the frame and call print() on it; allow-modals lets the print
     // dialog open.
     frame.setAttribute("sandbox", "allow-same-origin allow-modals");
-    frame.addEventListener("load", () => this._fitFrame());
+    this._frameLoaded = new Promise((resolve) => {
+      frame.addEventListener("load", () => {
+        this._fitFrame();
+        resolve();
+      });
+    });
     frame.srcdoc = html;
     this._main.replaceChildren(frame);
     this._frame = frame;
-    this._printButton.hidden = false;
-    if (IS_IOS) this._signPrintUrl(report);
   }
 
   // Make the frame as tall as the report, so the panel has a single scrollbar.
@@ -501,26 +591,39 @@ class EnergyReportPanel extends HTMLElement {
     doc.head.append(style);
   }
 
-  _print() {
-    if (!IS_IOS) {
-      this._frame?.contentWindow?.print();
+  // Print the chosen report, showing it first if another one is open.
+  async _print() {
+    const report = this._chosenPeriod()?.report;
+    if (!report) return;
+    if (IS_IOS) {
+      // window.open() must run in the tap itself, or Safari blocks it, so the
+      // signed link is made in advance (_updateButtons) and renewed before it
+      // expires.
+      if (this._validPrintUrl(report)) {
+        window.open(this._printUrl.url, "_blank");
+      } else {
+        await this._signPrintUrl(report);
+        if (this._validPrintUrl(report)) window.open(this._printUrl.url, "_blank");
+      }
+      if (this._selected !== report.id) await this._show();
       return;
     }
-    // window.open() must run in the tap itself, or Safari blocks it, so the
-    // signed link is made in advance (_signPrintUrl) and renewed before it
-    // expires.
-    const report = this._reports.find((r) => r.id === this._selected);
-    if (this._printUrl && Date.now() < this._printUrl.validUntil) {
-      window.open(this._printUrl.url, "_blank");
-    } else if (report) {
-      this._signPrintUrl(report).then(() => this._printUrl && window.open(this._printUrl.url, "_blank"));
-    }
+    if (this._selected !== report.id || !this._frame) await this._show();
+    if (this._selected !== report.id || !this._frame) return; // failed, or another one was opened
+    const frame = this._frame;
+    await this._frameLoaded;
+    if (this._frame === frame) frame.contentWindow.print();
+  }
+
+  _validPrintUrl(report) {
+    return this._printUrl?.id === report.id && Date.now() < this._printUrl.validUntil;
   }
 
   // A link to the report's PDF (or HTML, if there's none) that works without
   // the access token, which a newly opened page can't send. Home Assistant
   // signs it for the logged-in user; it expires after SIGNED_URL_TTL.
   async _signPrintUrl(report) {
+    if (this._validPrintUrl(report)) return;
     const ext = report.pdf ? "pdf" : "html";
     try {
       const { path } = await this._hass.callWS({
@@ -528,8 +631,9 @@ class EnergyReportPanel extends HTMLElement {
         path: `/api/${API}/${encodeURIComponent(report.id)}.${ext}`,
         expires: SIGNED_URL_TTL,
       });
-      if (this._selected !== report.id) return;
+      if (this._chosenPeriod()?.report?.id !== report.id) return; // another one was chosen meanwhile
       this._printUrl = {
+        id: report.id,
         url: this._hass.hassUrl ? this._hass.hassUrl(path) : path,
         validUntil: Date.now() + (SIGNED_URL_TTL - 60) * 1000,
       };
@@ -539,26 +643,22 @@ class EnergyReportPanel extends HTMLElement {
   }
 
   async _downloadPdf() {
-    const id = this._selected;
+    const id = this._chosenPeriod()?.report?.id;
+    if (!id) return;
+    let url;
     try {
-      if (!this._pdfUrl) {
-        const response = await this._hass.fetchWithAuth(`/api/${API}/${encodeURIComponent(id)}.pdf`);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        this._pdfUrl = URL.createObjectURL(await response.blob());
-      }
+      const response = await this._hass.fetchWithAuth(`/api/${API}/${encodeURIComponent(id)}.pdf`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      url = URL.createObjectURL(await response.blob());
     } catch (err) {
       alert(this._t("downloadFailed", { error: err.message }));
       return;
     }
     const link = document.createElement("a");
-    link.href = this._pdfUrl;
+    link.href = url;
     link.download = `energy_report_${id}.pdf`;
     link.click();
-  }
-
-  _revokePdf() {
-    if (this._pdfUrl) URL.revokeObjectURL(this._pdfUrl);
-    this._pdfUrl = null;
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
   _showMessage(text) {

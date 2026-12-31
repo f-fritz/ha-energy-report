@@ -43,7 +43,7 @@
           {% elif cat.extra.self_consumption_pct is defined %}
             <span class="card-cost">{{ tr('self_consumed', pct=cat.extra.self_consumption_pct | number(0)) }}</span>
           {% endif %}
-          <span class="card-avg">{{ tr('weekly_average', value=cat.weekly_average | number(cat.decimals), unit=cat.unit) }}</span>
+          <span class="card-avg">{% if report.monthly %}{{ tr('monthly_average', value=cat.monthly_average | number(0 if cat.monthly_average >= 100 else cat.decimals), unit=cat.unit) }}{% else %}{{ tr('weekly_average', value=cat.weekly_average | number(cat.decimals), unit=cat.unit) }}{% endif %}</span>
         </div>
 
         {% if cat.weeks|length > 1 %}
@@ -53,7 +53,7 @@
           <div class="spark-bar-wrap" title="{{ (tr.short_date(week.start) ~ '–' ~ tr.short_date(week.end)) if week.start else week.label }}">
             <div class="spark-bar {{ 'spark-bar--partial' if week.is_partial }}"
                  style="height: {{ (8 + (week.total / max_week * 32)) if max_week else 8 }}px;"></div>
-            <span class="spark-label">{{ tr.short_date(week.start) if week.start else week.label.split('–')[0] }}</span>
+            <span class="spark-label">{{ tr.month_short(week.start) if report.monthly else tr.short_date(week.start) if week.start else week.label.split('–')[0] }}</span>
           </div>
           {% endfor %}
         </div>
@@ -100,7 +100,7 @@
   {% for cat in report.detail_pages %}
   {% set metered = cat.days | rejectattr('usage', 'none') | list %}
   {% set costed = cat.days | rejectattr('cost', 'none') | list %}
-  {% set peak = metered | sort(attribute='usage', reverse=true) | first %}
+  {% set peak = (cat.months | rejectattr('usage', 'none') | list if report.monthly else metered) | sort(attribute='usage', reverse=true) | first %}
   {% set has_cost = costed | length > 0 %}
   {% set solar = solar_companion(cat, report) %}
   <div class="page page--detail card--{{ cat.key }}">
@@ -130,20 +130,26 @@
         {% if cat.extra.price_per_kwh is defined %}<span class="kpi-sub">{{ tr('price_per_kwh_approx', price=cat.extra.price_per_kwh | money(cat.currency, 3)) }}</span>{% endif %}
       </div>
       <div class="kpi">
+        {% if report.monthly %}
+        <span class="kpi-label">{{ tr('per_month') }}</span>
+        <span class="kpi-value">{{ cat.monthly_average | number(cat.decimals) }} <small>{{ cat.unit }}</small></span>
+        {% if has_cost %}<span class="kpi-sub">{{ tr('cost_per_month', cost=cat.monthly_cost_average | money(cat.currency)) }}</span>{% endif %}
+        {% else %}
         <span class="kpi-label">{{ tr('per_day') }}</span>
         <span class="kpi-value">{{ (cat.total_consumption / (metered | length)) | number(cat.decimals) }} <small>{{ cat.unit }}</small></span>
         {% if has_cost %}<span class="kpi-sub">{{ tr('cost_per_day', cost=((costed | sum(attribute='cost')) / (costed | length)) | money(cat.currency)) }}</span>{% endif %}
+        {% endif %}
       </div>
       <div class="kpi">
-        <span class="kpi-label">{{ tr('highest_day') }}</span>
+        <span class="kpi-label">{{ tr('highest_month' if report.monthly else 'highest_day') }}</span>
         <span class="kpi-value">{{ peak.usage | number(cat.decimals) }} <small>{{ cat.unit }}</small></span>
-        <span class="kpi-sub">{{ tr.weekday_date(peak.day) }}</span>
+        <span class="kpi-sub">{{ tr.month_year(peak.day) if report.monthly else tr.weekday_date(peak.day) }}</span>
       </div>
     </section>
 
     <section class="card chart-card">
       <div class="chart-head">
-        <h2>{{ tr('chart_title_solar' if solar else 'chart_title') }}</h2>
+        <h2>{{ tr(('chart_title_solar' if solar else 'chart_title') ~ ('_month' if report.monthly else '')) }}</h2>
         <ul class="chart-legend">
           <li><span class="legend-swatch legend-swatch--bar"></span>{{ tr('grid_import' if cat.key == 'grid' else 'usage') }} ({{ cat.unit }})</li>
           {% if solar %}<li><span class="legend-swatch legend-swatch--bar legend-swatch--solar"></span>{{ tr('solar') }} ({{ cat.unit }})</li>{% endif %}

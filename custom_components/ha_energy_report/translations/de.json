@@ -88,7 +88,7 @@
       "fields": {
         "report_id": {
           "name": "Bericht",
-          "description": "Der zu löschende Bericht, z. B. 2026-09 für einen Monat oder 2026-09-01_2026-09-15 für einen anderen Zeitraum."
+          "description": "Der zu löschende Bericht, z. B. 2026-09 für einen Monat, 2026 für ein Jahr oder 2026-09-01_2026-09-15 für einen anderen Zeitraum."
         },
         "all": {
           "name": "Alle Berichte",

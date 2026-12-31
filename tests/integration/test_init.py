@@ -115,6 +115,42 @@ def test_superseded_ids_only_touch_the_same_month():
     assert superseded_ids(existing, date(2026, 9, 2), date(2026, 9, 30)) == []
 
 
+def test_superseded_ids_year():
+    from datetime import date
+
+    from custom_components.ha_energy_report.generator import report_id, report_period, superseded_ids
+
+    existing = [
+        "2025", "2026-01", "2026-01-01_2026-01-20", "2026-01-01_2026-03-31", "2026-01-01_2026-05-10",
+        "2026-01-01_2026-11-28", "2025-01-01_2025-05-10",
+    ]
+    assert superseded_ids(existing, date(2026, 1, 1), date(2026, 6, 1)) == ["2026-01-01_2026-05-10"]
+    assert superseded_ids(existing, date(2026, 1, 1), date(2026, 12, 31)) == [
+        "2026-01-01_2026-05-10", "2026-01-01_2026-11-28",
+    ]
+    assert superseded_ids(existing, date(2026, 1, 1), date(2026, 1, 31)) == ["2026-01-01_2026-01-20"]
+    assert report_id(*report_period("2026")) == "2026"
+
+
+async def test_yearly_report(hass: HomeAssistant, setup_integration, hass_client):
+    response = await hass.services.async_call(
+        DOMAIN, "generate", {"start_date": "2026-01-01", "end_date": "2026-12-31"},
+        blocking=True, return_response=True,
+    )
+    assert response["report_id"] == "2026"
+    assert Path(response["html_path"]).name == "energy_report_2026.html"
+    assert "Highest month" in Path(response["html_path"]).read_text()
+    client = await hass_client()
+    (listed,) = await (await client.get("/api/ha_energy_report/reports")).json()
+    assert (listed["id"], listed["period_start"], listed["period_end"]) == ("2026", "2026-01-01", "2026-12-31")
+    assert (await client.get("/api/ha_energy_report/reports/2026.html")).status == 200
+    result = await hass.services.async_call(DOMAIN, "regenerate_all", {}, blocking=True, return_response=True)
+    assert result == {"regenerated": ["2026"], "failed": {}}
+    assert await hass.services.async_call(
+        DOMAIN, "delete", {"report_id": "2026"}, blocking=True, return_response=True
+    ) == {"deleted": ["2026"]}
+
+
 async def test_generate_action_custom_period(hass: HomeAssistant, setup_integration):
     response = await hass.services.async_call(
         DOMAIN,

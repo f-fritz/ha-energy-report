@@ -16,6 +16,8 @@ from .models import (
     ReportData,
     SourceTotal,
     WeekBucket,
+    is_full_month,
+    is_monthly,
 )
 
 CURRENCY = "EUR"
@@ -25,6 +27,8 @@ CURRENCY = "EUR"
 # (Zustandszahl, ~0.93-0.97). Gas bills state both; the product varies by
 # supplier and region, so the report labels converted figures as approximate.
 DEFAULT_GAS_KWH_PER_M3 = 10.5
+
+DAYS_PER_MONTH = 365.25 / 12
 
 
 @dataclass(frozen=True)
@@ -85,6 +89,46 @@ def _week_buckets(series: dict[date, float], period_start: date, period_end: dat
     return buckets
 
 
+def _monthly_points(days: list[DailyPoint]) -> list[DailyPoint]:
+    """Daily points summed per month; None where a month has no data at all."""
+
+    def total(values: list[float | None]) -> float | None:
+        known = [v for v in values if v is not None]
+        return sum(known) if known else None
+
+    points = []
+    for _month, group in groupby(days, key=lambda p: (p.day.year, p.day.month)):
+        month = list(group)
+        points.append(
+            DailyPoint(month[0].day.replace(day=1), total([p.usage for p in month]), total([p.cost for p in month]))
+        )
+    return points
+
+
+def _month_buckets(days: list[DailyPoint]) -> list[WeekBucket]:
+    """One bar per month of the period, months without data included."""
+    buckets = []
+    for _month, group in groupby(days, key=lambda p: (p.day.year, p.day.month)):
+        month = list(group)
+        start, end = month[0].day, month[-1].day
+        buckets.append(
+            WeekBucket(
+                label=f"{start:%b}",
+                total=sum(p.usage or 0.0 for p in month),
+                is_partial=not is_full_month(start, end),
+                start=start,
+                end=end,
+            )
+        )
+    return buckets
+
+
+def _monthly_average(values: list[float | None]) -> float | None:
+    """Average per month of average length, over the days that have data."""
+    known = [v for v in values if v is not None]
+    return sum(known) / len(known) * DAYS_PER_MONTH if known else None
+
+
 def _total(daily: DailyData, type_name: str) -> float:
     return sum(daily.get(type_name, {}).values())
 
@@ -119,7 +163,9 @@ def build_categories(
             cost_series = daily[cfg.cost_type]
             total_cost = sum(cost_series.values())
 
-        weeks = _week_buckets(series, period_start, period_end)
+        days = _daily_points(series, cost_series, period_start, period_end)
+        monthly = is_monthly(period_start, period_end)
+        weeks = _month_buckets(days) if monthly else _week_buckets(series, period_start, period_end)
         weekly_average = total_consumption / (num_days / 7) if num_days else 0.0
 
         price_per_unit = None
@@ -164,13 +210,16 @@ def build_categories(
                 price_per_unit=price_per_unit,
                 price_unit=cfg.price_unit if unit == cfg.unit and cfg.price_unit else unit,
                 weekly_average=weekly_average,
+                monthly_average=_monthly_average([p.usage for p in days]) or 0.0,
+                monthly_cost_average=_monthly_average([p.cost for p in days]),
                 weeks=weeks,
                 extra=extra,
                 sources=[
                     SourceTotal(name, total * cfg.unit_factor)
                     for name, total in (source_totals or {}).get(cfg.consumption_type, [])
                 ],
-                days=_daily_points(series, cost_series, period_start, period_end),
+                days=days,
+                months=_monthly_points(days) if monthly else [],
             )
         )
 

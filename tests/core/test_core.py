@@ -235,7 +235,7 @@ def test_german_formats():
     assert de.date_range(date(2025, 12, 15), date(2026, 1, 14)) == "15. Dezember 2025 – 14. Januar 2026"
     assert de.weekday_date(date(2026, 1, 17)) == "Sa., 17. Jan."
     assert de.date_time(datetime(2026, 11, 28, 7, 5)) == "28.11.2026, 07:05"
-    assert de.period_label(date(2026, 3, 1), date(2026, 3, 31), True) == "März 2026"
+    assert de.period_label(date(2026, 3, 1), date(2026, 3, 31)) == "März 2026"
 
 
 def test_german_report_has_no_english_left():
@@ -399,3 +399,44 @@ def test_print_colors_match_the_charts():
         prop, color = paper.replace('"', "").split("=")
         for source in (css, panel):
             assert re.search(re.escape(f"[{screen}]") + r"[^{}]*\{ " + f"{prop}: {color}; }}", source), screen
+
+
+def test_yearly_report_has_one_bar_per_month():
+    start, end = date(2025, 1, 1), date(2025, 12, 31)
+    daily = demo_daily_data(start, end)
+    # Gas was only measured from July on.
+    for key in ("gas_consumption", "gas_consumption_cost"):
+        daily[key] = {d: v for d, v in daily[key].items() if d.month >= 7}
+    report = build_report(daily, "Demo", start, end)
+    assert report.period_id == "2025" and report.monthly
+    grid = next(c for c in report.categories if c.key == "grid")
+    gas = next(c for c in report.categories if c.key == "gas")
+    assert len(grid.months) == len(grid.weeks) == 12
+    assert sum(p.usage for p in grid.months) == pytest.approx(grid.total_consumption)
+    assert sum(p.cost for p in grid.months) == pytest.approx(grid.total_cost)
+    assert not any(b.is_partial for b in grid.weeks)
+    assert [p.usage is None for p in gas.months] == [True] * 6 + [False] * 6
+    assert gas.monthly_average == pytest.approx(gas.total_consumption / 184 * 365.25 / 12)
+
+    html = render_html(report)
+    chart = re.search(r'<svg class="daily-chart".*?</svg>', html, re.S).group()
+    assert chart.count('class="daily-chart-hit"') == 12
+    assert "January 2025: " in chart and ">Dec</text>" in chart
+    assert "Highest month" in html and "Highest day" not in html and "/wk" not in html
+    german = render_html(build_report(daily, "Demo", start, end, language="de"))
+    assert "Kosten pro Monat" in german and "Höchster Monat" in german and "pro Tag" not in german
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "monthly"),
+    [
+        (date(2026, 1, 1), date(2026, 1, 31), False),
+        (date(2026, 1, 1), date(2026, 2, 3), True),  # year so far
+        (date(2026, 9, 20), date(2026, 10, 10), False),
+        (date(2026, 4, 1), date(2026, 6, 30), True),
+    ],
+)
+def test_which_periods_are_monthly(start, end, monthly):
+    report = build_report(demo_daily_data(start, end), "Demo", start, end)
+    assert report.monthly is monthly
+    assert ("Highest month" in render_html(report)) is monthly

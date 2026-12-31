@@ -33,7 +33,7 @@ from .const import (
 )
 from .energy_report_core.aggregate import DEFAULT_GAS_KWH_PER_M3, build_report
 from .energy_report_core.i18n import Translator
-from .energy_report_core.models import ReportData, is_full_month, period_id
+from .energy_report_core.models import ReportData, is_full_month, is_monthly, period_id
 from .energy_report_core.render import pdf_support_error, render_html, render_pdf_bytes
 from .statistics import async_load_energy_data
 
@@ -64,7 +64,7 @@ class GeneratedReport:
     @property
     def period_label(self) -> str:
         start, end = self.report.period_start, self.report.period_end
-        return Translator(self.report.language).period_label(start, end, is_full_month(start, end))
+        return Translator(self.report.language).period_label(start, end)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -116,7 +116,7 @@ def living_area(hass: HomeAssistant, entry: EnergyReportConfigEntry) -> float | 
 
 
 def report_id(start: date, end: date) -> str:
-    """`2026-09` for a calendar month, else `2026-09-01_2026-09-15` (see REPORT_ID_RE)."""
+    """`2026` for a calendar year, `2026-09` for a month, else `2026-09-01_2026-09-15` (see REPORT_ID_RE)."""
     return period_id(start, end)
 
 
@@ -133,10 +133,12 @@ FILE_RE = re.compile(rf"{FILE_PREFIX}(?P<id>{REPORT_ID_RE})\.(?P<ext>html|pdf)")
 
 
 def report_period(rid: str) -> tuple[date, date]:
-    """`2026-09` -> Sep 1-30; `2026-09-01_2026-09-15` -> those two dates."""
+    """`2026` -> that year; `2026-09` -> Sep 1-30; `2026-09-01_2026-09-15` -> those two dates."""
     if "_" in rid:
         start, end = rid.split("_")
         return date.fromisoformat(start), date.fromisoformat(end)
+    if "-" not in rid:
+        return date(int(rid), 1, 1), date(int(rid), 12, 31)
     year, month = (int(part) for part in rid.split("-"))
     return date(year, month, 1), date(year, month, monthrange(year, month)[1])
 
@@ -254,17 +256,26 @@ def superseded_ids(existing: list[str], period_start: date, period_end: date) ->
     A month-so-far report (e.g. `2026-11-01_2026-11-28`) is superseded by any
     later report of the same month that also starts on the 1st and reaches at
     least as far: a newer month-so-far run, or the complete month (`2026-11`).
-    Other custom ranges are left alone.
+    Likewise a year-so-far report (e.g. `2026-01-01_2026-11-28`) by a later one
+    of that year or the complete year (`2026`), unless it ends with a month:
+    that may be e.g. a quarter someone generated on purpose. Other custom
+    ranges are left alone.
     """
     if period_start.day != 1:
         return []
     new_id = report_id(period_start, period_end)
     prefix = f"{period_start:%Y-%m}-01_"
+    year_so_far = period_start.month == 1 and period_end.year == period_start.year and is_monthly(period_start, period_end)
     obsolete = []
     for rid in existing:
         if rid == new_id or not rid.startswith(prefix) or not re.fullmatch(REPORT_ID_RE, rid):
             continue
         old_end = date.fromisoformat(rid.split("_")[1])
+        if year_so_far:
+            ends_with_month = is_full_month(old_end.replace(day=1), old_end)
+            if period_start.year == old_end.year and 1 < old_end.month and old_end <= period_end and not ends_with_month:
+                obsolete.append(rid)
+            continue
         if old_end.year == period_start.year and old_end.month == period_start.month and old_end <= period_end:
             obsolete.append(rid)
     return obsolete

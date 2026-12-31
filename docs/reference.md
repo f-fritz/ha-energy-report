@@ -16,7 +16,7 @@ access, and how the figures are calculated.
 | Trigger | Period | Notes |
 |---|---|---|
 | Monthly schedule | previous month | On the 1st at the configured time. Anything after ~00:15 sees the complete previous month. |
-| **Generate** on the Energy Reports page | chosen month | For the current month: the month so far. The new report opens when it's ready. |
+| **Generate** on the Energy Reports page | chosen month or year | For the current month or year: up to today. The new report opens when it's ready. |
 | Button `button.energy_report_generate_last_month_s_report` | previous month | Posts a Home Assistant notification (bell icon) with a link, or the error. |
 | Action `ha_energy_report.generate` | any range | Without dates: the previous month. |
 
@@ -47,6 +47,19 @@ A month-so-far report (e.g. 1–20 November) is replaced when you generate
 that month again later, and when the complete month's report is generated.
 Ranges that don't start on the 1st (e.g. the 7th to the 13th) are kept, and
 so is a month-so-far report that reaches further than the new one.
+
+### Yearly reports
+
+A report for a whole year (id `2026`), or for the year so far from February
+on, has one bar per month instead of per day and week, and shows monthly
+averages and the highest month. So does any other period longer than two
+months. Averages count only days that have data, so a year in which you
+started measuring in July isn't averaged over twelve months.
+
+Yearly reports aren't created automatically: use the Energy Reports page, or
+the `generate` action with 1 January and 31 December. A year-so-far report is
+replaced when you generate that year again later. One that ends on the last
+day of a month is kept, as it may be e.g. a quarter you created on purpose.
 
 ## Regenerating and deleting reports
 
@@ -106,6 +119,10 @@ The log says which mode is active at startup.
 Each page is one A4 sheet when printed.
 
 ## Viewing reports and access
+
+The selector on the **Energy Reports** page lists the last years with their
+months, and your existing reports for other periods. **Show**, **Print**,
+**Download PDF** and **Generate** all act on the selected period.
 
 Reports open on the **Energy Reports** page (`/ha-energy-report`; a single
 report: `/ha-energy-report?report=2026-09`). The page loads them through Home

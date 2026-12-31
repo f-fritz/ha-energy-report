@@ -81,6 +81,7 @@ def daily_usage_cost_chart(
     stacked_color: str = "#eda100",
     stacked_label: str = "",
     cost_tick_step: int | None = None,
+    monthly: bool = False,
     tr: Translator | None = None,
 ) -> Markup:
     """Columns for usage per day (left axis), line + dots for cost per day (right axis).
@@ -92,6 +93,8 @@ def daily_usage_cost_chart(
     `cost_tick_step` forces the cost axis tick spacing (e.g. 1 for a tick per
     whole currency unit), unless the labels would then be closer than
     MIN_TICK_GAP pixels; otherwise a round step is picked automatically.
+
+    With `monthly`, each of `days` is a month (dated its first day).
     """
     tr = tr or Translator()
     n = len(days)
@@ -103,7 +106,7 @@ def daily_usage_cost_chart(
     slot = plot_w / n
     if stacked is not None and len(stacked) != n:
         raise ValueError("stacked needs one value per day")
-    bar_w = max(1.0, min(24.0, slot * 0.62, slot - 2))
+    bar_w = max(1.0, min(36.0 if monthly else 24.0, slot * 0.62, slot - 2))
     radius = 1.0 if bar_w < 3 else min(4.0, bar_w / 2)
     stack_gap = 2.0  # surface gap between stacked segments
 
@@ -140,7 +143,7 @@ def daily_usage_cost_chart(
 
     parts: list[str] = [
         f'<svg class="daily-chart" viewBox="0 0 {WIDTH} {HEIGHT}" width="{WIDTH}" height="{HEIGHT}" xmlns="http://www.w3.org/2000/svg" '
-        f'role="img" aria-label="{escape(tr('chart_aria'))}" font-family="system-ui, -apple-system, Segoe UI, sans-serif">'
+        f'role="img" aria-label="{escape(tr('chart_aria_month' if monthly else 'chart_aria'))}" font-family="system-ui, -apple-system, Segoe UI, sans-serif">'
     ]
 
     # Gridlines and both axes' tick labels.
@@ -181,13 +184,16 @@ def daily_usage_cost_chart(
             f'font-weight="600" fill="#52514e">{escape(tr.currency_symbol(currency))}</text>'
         )
 
-    # X labels: every day for a month, thinned out for longer custom ranges.
-    label_every = max(1, math.ceil(n / 31))
+    # X labels: every month, or every day for a month, thinned out for longer custom ranges.
+    label_every = max(1, math.ceil(n / (16 if monthly else 31)))
     for i, p in enumerate(days):
         if i % label_every:
             continue
-        label = tr.short_date(p.day) if (p.day.day == 1 and i) else str(p.day.day)
-        weekend = p.day.weekday() >= 5
+        if monthly:
+            label = tr.month_short(p.day)
+        else:
+            label = tr.short_date(p.day) if (p.day.day == 1 and i) else str(p.day.day)
+        weekend = not monthly and p.day.weekday() >= 5
         parts.append(
             f'<text x="{x_center(i):.2f}" y="{baseline + 15}" text-anchor="middle" font-size="9" '
             f'fill="{"#b5b3ad" if weekend else AXIS_TEXT}">{escape(label)}</text>'
@@ -242,7 +248,7 @@ def daily_usage_cost_chart(
 
     # Hover targets: one full-height column per day.
     for i, p in enumerate(days):
-        tip = tr.weekday_date(p.day) + ": "
+        tip = (tr.month_year(p.day) if monthly else tr.weekday_date(p.day)) + ": "
         tip += f"{tr.number(p.usage, decimals)} {unit}" if p.usage is not None else tr("no_data")
         if p.cost is not None:
             tip += f" · {tr.money(p.cost, currency)}"

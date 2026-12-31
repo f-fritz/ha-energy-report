@@ -68,12 +68,13 @@ def _daily_chart(cat: CategorySummary, report: ReportData) -> Markup:
     solar = solar_companion(cat, report)
     tr = Translator(report.language)
     return daily_usage_cost_chart(
-        cat.days, unit=cat.unit, decimals=cat.decimals, currency=cat.currency,
+        cat.months if report.monthly else cat.days, unit=cat.unit, decimals=cat.decimals, currency=cat.currency,
         color=CATEGORY_COLORS.get(cat.key, "#52514e"),
-        stacked=[p.usage for p in solar.days] if solar else None,
+        stacked=[p.usage for p in (solar.months if report.monthly else solar.days)] if solar else None,
         stacked_color=CATEGORY_COLORS["solar"],
         stacked_label=tr("tooltip_solar"),
         cost_tick_step=1 if cat.key == "grid" else None,  # a tick per whole euro
+        monthly=report.monthly,
         tr=tr,
     )
 

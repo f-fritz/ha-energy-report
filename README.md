@@ -23,6 +23,8 @@ or save as PDF.**
   you set it.
 - **Your biggest consumers:** the top 10 devices from your energy dashboard
   and their share of your electricity use.
+- **Yearly reports:** a whole year, or the year so far, with one bar per
+  month.
 - **Automatic every month:** on the 1st, for the previous month. Or for any
   month you like, whenever you want.
 - **A notification when it's ready,** e.g. on your phone, with a summary and a
@@ -59,8 +61,10 @@ You can change them anytime under **Configure** on the integration.
 ## Using it
 
 Open **Energy Reports** in the sidebar to read, print or download your
-reports. To create one now, pick a month and press **Generate**; the current
-month gives you the month so far, updated each time you generate it again.
+reports. Pick a month or a whole year at the top; a tick marks the ones that
+already have a report. **Show** and **Print** open or print it, **Generate**
+creates it or brings it up to date. The current month and year cover the time
+up to today.
 
 There are also button entities (*Generate last month's report*, *Regenerate
 all reports*) and actions for your own automations, e.g. to email the PDF or

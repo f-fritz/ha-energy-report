@@ -22,7 +22,7 @@ DEFAULT_SCHEDULE_TIME = "07:00:00"
 # panel uses. Report IDs: "2026-09" (calendar month) or "2026-09-01_2026-09-15".
 OUTPUT_DIR = "energy_reports"
 FILE_PREFIX = "energy_report_"
-REPORT_ID_RE = r"\d{4}-\d{2}(?:-\d{2}_\d{4}-\d{2}-\d{2})?"
+REPORT_ID_RE = r"\d{4}(?:-\d{2}(?:-\d{2}_\d{4}-\d{2}-\d{2})?)?"
 
 API_URL = "/api/ha_energy_report/reports"
 PANEL_URL_PATH = "ha-energy-report"

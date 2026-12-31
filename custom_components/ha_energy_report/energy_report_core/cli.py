@@ -26,8 +26,8 @@ def main() -> None:
     parser.add_argument("--language", default="en", choices=SUPPORTED, help="Report language (default: en)")
     parser.add_argument("--html-only", action="store_true", help="Write HTML instead of PDF (fast preview, no WeasyPrint needed)")
     parser.add_argument(
-        "--demo", metavar="YYYY-MM", nargs="?", const="2026-01",
-        help="Use synthetic demo data for that month instead of a CSV (default 2026-01)",
+        "--demo", metavar="YYYY[-MM]", nargs="?", const="2026-01",
+        help="Use synthetic demo data for that month or year instead of a CSV (default 2026-01)",
     )
     parser.add_argument(
         "--gas-kwh-per-m3", type=float, default=DEFAULT_GAS_KWH_PER_M3,
@@ -42,9 +42,10 @@ def main() -> None:
         parser.error(f"{args.csv} not found. Pass a CSV export, or use --demo for synthetic data.")
 
     if args.demo is not None:
-        year, month = (int(part) for part in args.demo.split("-"))
-        start = date(year, month, 1)
-        end = date(year, month, monthrange(year, month)[1])
+        year, *month = (int(part) for part in args.demo.split("-"))
+        first, last = (month[0], month[0]) if month else (1, 12)
+        start = date(year, first, 1)
+        end = date(year, last, monthrange(year, last)[1])
         report = build_report(
             demo_daily_data(start, end), title=title, period_start=start, period_end=end, language=args.language,
             device_totals=demo_device_totals(start, end), **home,

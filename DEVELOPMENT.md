@@ -12,6 +12,7 @@ on macOS, WeasyPrint also needs `brew install pango gdk-pixbuf`.
 ```
 uv sync --extra pdf
 uv run energy-report --demo                       # output/report.pdf from synthetic data (January 2026)
+uv run energy-report --demo 2026                  # a yearly report
 uv run energy-report --demo 2026-07 --html-only   # another month, HTML only (no WeasyPrint needed)
 uv run energy-report --demo --language de         # the German report
 uv run energy-report path/to/export.csv -o output/report.pdf --title "Home Energy Report"
