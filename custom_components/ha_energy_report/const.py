@@ -25,6 +25,7 @@ FILE_PREFIX = "energy_report_"
 REPORT_ID_RE = r"\d{4}(?:-\d{2}(?:-\d{2}_\d{4}-\d{2}-\d{2})?)?"
 
 API_URL = "/api/ha_energy_report/reports"
+API_MONTHS_URL = "/api/ha_energy_report/months"
 PANEL_URL_PATH = "ha-energy-report"
 PANEL_ELEMENT = "ha-energy-report-panel"
 PANEL_JS_URL = "/ha_energy_report_static/panel.js"

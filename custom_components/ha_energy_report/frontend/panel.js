@@ -10,6 +10,8 @@
 
 const DOMAIN = "ha_energy_report";
 const API = `${DOMAIN}/reports`; // relative to /api/
+const MONTHS_API = `${DOMAIN}/months`;
+// Years offered if the months with data can't be read.
 const YEARS_BACK = 5;
 // How long a signed report link (for printing on iOS) stays valid, seconds.
 const SIGNED_URL_TTL = 3600;
@@ -257,9 +259,9 @@ class EnergyReportPanel extends HTMLElement {
 
   // ---------- choosing a period ----------
 
-  // Everything the selector offers, newest first: the last years, each followed
-  // by its months, and the existing reports for other periods. `report` is the period's
-  // existing report, if any.
+  // Everything the selector offers, newest first: the years with data, each
+  // followed by its months with data, and all existing reports. The running
+  // month and year are always there. `report` is the period's existing report, if any.
   _listPeriods() {
     const reports = this._reports || [];
     const today = this._today();
@@ -269,10 +271,19 @@ class EnergyReportPanel extends HTMLElement {
     const calendar = reports.filter((r) => !r.id.includes("_")).map((r) => r.id);
     const months = new Set(calendar.filter((id) => id.includes("-")));
     const years = new Set(calendar.filter((id) => !id.includes("-")));
-    for (let y = thisYear; y >= thisYear - YEARS_BACK; y--) {
+    const offered = [today.slice(0, 7)];
+    if (this._dataMonths) {
+      offered.push(...this._dataMonths);
+    } else {
+      for (let y = thisYear; y >= thisYear - YEARS_BACK; y--) {
+        for (let m = y === thisYear ? thisMonth : 12; m >= 1; m--) offered.push(`${y}-${pad(m)}`);
+      }
+    }
+    for (const id of offered) {
+      months.add(id);
       // In January the year so far is the month so far.
-      if (y < thisYear || thisMonth > 1) years.add(String(y));
-      for (let m = y === thisYear ? thisMonth : 12; m >= 1; m--) months.add(`${y}-${pad(m)}`);
+      const year = id.slice(0, 4);
+      if (Number(year) < thisYear || thisMonth > 1) years.add(year);
     }
 
     const used = new Set();
@@ -459,6 +470,8 @@ class EnergyReportPanel extends HTMLElement {
   // ---------- listing and showing ----------
 
   async _load(selectId = null) {
+    // Without it the selector offers the last years instead.
+    const dataMonths = this._hass.callApi("GET", `${MONTHS_API}?t=${Date.now()}`).catch(() => null);
     try {
       // Never a cached list: it must include a report generated a moment ago.
       this._reports = await this._hass.callApi("GET", `${API}?t=${Date.now()}`);
@@ -473,6 +486,7 @@ class EnergyReportPanel extends HTMLElement {
       );
       return;
     }
+    this._dataMonths = await dataMonths;
     this._toolbar.hidden = false;
     this._regenerateButton.hidden = !this._reports.length;
     this._printUrl = null; // a regenerated report may have gained or lost its PDF

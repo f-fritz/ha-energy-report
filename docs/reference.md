@@ -120,8 +120,9 @@ Each page is one A4 sheet when printed.
 
 ## Viewing reports and access
 
-The selector on the **Energy Reports** page lists the last years with their
-months, and your existing reports for other periods. **Show**, **Print**,
+The selector on the **Energy Reports** page lists the years and months
+in which a meter or device in your energy dashboard has data, the current
+month, and all your existing reports, even empty ones. **Show**, **Print**,
 **Download PDF** and **Generate** all act on the selected period.
 
 Reports open on the **Energy Reports** page (`/ha-energy-report`; a single

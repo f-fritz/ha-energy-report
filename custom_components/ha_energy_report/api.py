@@ -17,8 +17,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import Unauthorized
 from homeassistant.util import dt as dt_util
 
-from .const import API_URL, CONF_ADMIN_ONLY, DOMAIN, FILE_PREFIX
+from .const import API_MONTHS_URL, API_URL, CONF_ADMIN_ONLY, DOMAIN, FILE_PREFIX
 from .generator import FILE_RE, output_dir, report_period
+from .statistics import async_months_with_data
 
 CONTENT_TYPES = {"html": "text/html; charset=utf-8", "pdf": "application/pdf"}
 
@@ -31,6 +32,7 @@ def async_register_views(hass: HomeAssistant) -> None:
         return
     hass.http.register_view(ReportListView())
     hass.http.register_view(ReportFileView())
+    hass.http.register_view(MonthsView())
     hass.data[DATA_VIEWS_REGISTERED] = True
 
 
@@ -99,3 +101,17 @@ class ReportFileView(HomeAssistantView):
                 "X-Content-Type-Options": "nosniff",
             },
         )
+
+
+class MonthsView(HomeAssistantView):
+    """The months a report would have data for, e.g. ["2026-08", "2026-09"]."""
+
+    url = API_MONTHS_URL
+    name = "api:ha_energy_report:months"
+
+    async def get(self, request: web.Request) -> web.Response:
+        hass = request.app[KEY_HASS]
+        _check_access(hass, request)
+        response = self.json(await async_months_with_data(hass))
+        response.headers["Cache-Control"] = "no-store"
+        return response

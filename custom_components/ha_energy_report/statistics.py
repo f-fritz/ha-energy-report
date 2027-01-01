@@ -6,12 +6,16 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from sqlalchemy import func, select
+
 from homeassistant.components.energy.const import DOMAIN as ENERGY_DOMAIN
 from homeassistant.components.energy.data import async_get_manager
 from homeassistant.components.recorder import get_instance
+from homeassistant.components.recorder.db_schema import Statistics, StatisticsMeta
 from homeassistant.components.recorder.statistics import get_metadata, statistics_during_period
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.recorder import session_scope
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
@@ -175,6 +179,47 @@ async def async_load_energy_data(hass: HomeAssistant, period_start: date, period
     ]
 
     return EnergyData(add_calculated_flows(data), unit_overrides, source_totals, device_totals)
+
+
+async def async_months_with_data(hass: HomeAssistant) -> list[str]:
+    """Months (`2026-09`, oldest first) in which any meter in the energy
+    dashboard has statistics. Costs don't count: without usage they're empty."""
+    prefs = (await async_get_manager(hass)).data
+    sources = energy_sources(prefs, {}) if prefs else {}
+    ids = {s.statistic_id for name, group in sources.items() if not name.endswith("_cost") for s in group}
+    ids |= {d["stat_consumption"] for d in (prefs or {}).get("device_consumption", []) if d.get("stat_consumption")}
+    if not ids:
+        return []
+    return await get_instance(hass).async_add_executor_job(_months_with_data, hass, ids, dt_util.now().date())
+
+
+def _months_with_data(hass: HomeAssistant, statistic_ids: set[str], today: date) -> list[str]:
+    """Looks up single rows by (meter, time), which is indexed, instead of
+    reading years of hourly statistics."""
+    months: list[str] = []
+    with session_scope(hass=hass, read_only=True) as session:
+        metadata_ids = session.scalars(
+            select(StatisticsMeta.id).where(StatisticsMeta.statistic_id.in_(statistic_ids))
+        ).all()
+
+        def first_row(metadata_id: int, since: float) -> float | None:
+            return session.scalar(
+                select(func.min(Statistics.start_ts)).where(
+                    Statistics.metadata_id == metadata_id, Statistics.start_ts >= since
+                )
+            )
+
+        since = 0.0
+        while True:
+            # The next month with a row in any meter, then on from its end.
+            rows = [ts for i in metadata_ids if (ts := first_row(i, since)) is not None]
+            if not rows:
+                return months
+            month = dt_util.as_local(dt_util.utc_from_timestamp(min(rows))).date().replace(day=1)
+            if month > today:
+                return months
+            months.append(f"{month:%Y-%m}")
+            since = dt_util.start_of_local_day((month + timedelta(days=32)).replace(day=1)).timestamp()
 
 
 def previous_month(today: date) -> tuple[date, date]:

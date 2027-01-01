@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
 from homeassistant.components import persistent_notification
+from homeassistant.components.energy.data import async_get_manager
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -21,6 +22,8 @@ from custom_components.ha_energy_report.const import (
     DOMAIN,
     EVENT_REPORT_GENERATED,
 )
+
+from .conftest import _import_daily_statistics
 
 PANELS = "frontend_panels"  # homeassistant.components.frontend.DATA_PANELS
 
@@ -292,6 +295,28 @@ async def test_api_lists_and_serves_reports(hass: HomeAssistant, setup_integrati
     assert "Our Home" in await response.text()
 
 
+# The fixture's September, plus its starting reading on August 31.
+MONTHS_WITH_DATA = ["2026-08", "2026-09"]
+
+
+async def test_api_lists_months_with_data(hass: HomeAssistant, setup_integration, hass_client):
+    client = await hass_client()
+    months = await (await client.get("/api/ha_energy_report/months")).json()
+    assert months == MONTHS_WITH_DATA
+
+    # A later month with data is listed too, the empty ones in between aren't.
+    await _import_daily_statistics(hass, date(2026, 12, 10), date(2026, 12, 12))
+    months = await (await client.get("/api/ha_energy_report/months")).json()
+    assert months == [*MONTHS_WITH_DATA, "2026-12"]
+
+
+async def test_api_months_without_energy_dashboard(hass: HomeAssistant, setup_integration, hass_client):
+    (await async_get_manager(hass)).data = None
+    client = await hass_client()
+    response = await client.get("/api/ha_energy_report/months")
+    assert response.status == 200 and await response.json() == []
+
+
 async def test_api_serves_signed_links(
     hass: HomeAssistant, setup_integration, hass_ws_client, hass_client_no_auth
 ):
@@ -342,6 +367,7 @@ async def test_admin_only(
     await hass.async_block_till_done()
 
     assert (await read_only.get("/api/ha_energy_report/reports")).status == 401
+    assert (await read_only.get("/api/ha_energy_report/months")).status == 401
     assert (await read_only.get("/api/ha_energy_report/reports/2026-09.html")).status == 401
     assert (await admin.get("/api/ha_energy_report/reports/2026-09.html")).status == 200
     assert hass.data[PANELS]["ha-energy-report"].require_admin is True
