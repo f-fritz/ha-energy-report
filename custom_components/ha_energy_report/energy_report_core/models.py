@@ -64,6 +64,16 @@ class DailyPoint:
     day: date
     usage: float | None
     cost: float | None = None
+    # For a month: the usage of only its days with a cost, as cost tracking may
+    # have started partway through. None for a day (see `costed_usage`).
+    usage_with_cost: float | None = None
+
+    @property
+    def costed_usage(self) -> float:
+        """The usage that `cost` is for."""
+        if self.cost is None:
+            return 0.0
+        return (self.usage if self.usage_with_cost is None else self.usage_with_cost) or 0.0
 
 
 class DeviceReading(NamedTuple):

@@ -100,7 +100,12 @@ def _monthly_points(days: list[DailyPoint]) -> list[DailyPoint]:
     for _month, group in groupby(days, key=lambda p: (p.day.year, p.day.month)):
         month = list(group)
         points.append(
-            DailyPoint(month[0].day.replace(day=1), total([p.usage for p in month]), total([p.cost for p in month]))
+            DailyPoint(
+                month[0].day.replace(day=1),
+                total([p.usage for p in month]),
+                total([p.cost for p in month]),
+                usage_with_cost=sum(p.costed_usage for p in month),
+            )
         )
     return points
 
@@ -168,10 +173,12 @@ def build_categories(
         weeks = _month_buckets(days) if monthly else _week_buckets(series, period_start, period_end)
         weekly_average = total_consumption / (num_days / 7) if num_days else 0.0
 
+        # Only usage that has a cost: cost tracking may have started later.
+        costed_usage = sum(p.costed_usage for p in days)
         price_per_unit = None
-        if total_cost is not None and total_consumption:
+        if total_cost is not None and costed_usage:
             divisor = cfg.price_unit_divisor if unit == cfg.unit else 1.0
-            consumption_in_price_unit = total_consumption / divisor
+            consumption_in_price_unit = costed_usage / divisor
             if consumption_in_price_unit:
                 price_per_unit = total_cost / consumption_in_price_unit
 
@@ -196,7 +203,7 @@ def build_categories(
             exported = _total(daily, "grid_return")
             extra["exported"] = exported
         elif cfg.key == "gas" and total_consumption:
-            extra |= _gas_extra(unit, total_consumption, total_cost, gas_kwh_per_m3, living_area)
+            extra |= _gas_extra(unit, total_consumption, price_per_unit, gas_kwh_per_m3, living_area)
 
         summaries.append(
             CategorySummary(
@@ -229,7 +236,7 @@ def build_categories(
 def _gas_extra(
     unit: str,
     total: float,
-    total_cost: float | None,
+    price_per_unit: float | None,
     kwh_per_m3: float | None,
     living_area: float | None,
 ) -> dict[str, float]:
@@ -242,8 +249,8 @@ def _gas_extra(
         kwh = total * kwh_per_m3
         extra["kwh_approx"] = kwh
         extra["kwh_factor"] = kwh_per_m3
-        if total_cost is not None:
-            extra["price_per_kwh"] = total_cost / kwh
+        if price_per_unit is not None:
+            extra["price_per_kwh"] = price_per_unit / kwh_per_m3
     if living_area and living_area > 0:
         extra["per_m2"] = (kwh if kwh is not None else total) / living_area
     return extra

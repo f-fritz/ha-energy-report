@@ -119,7 +119,7 @@ def daily_usage_cost_chart(
     # independently scaled axes would put the line wherever the tick
     # rounding happens to land). Only if no average price exists (no usage
     # with cost), cost gets its own round scale.
-    costed_usage = sum(p.usage or 0.0 for p in days if p.cost is not None)
+    costed_usage = sum(p.costed_usage for p in days)
     avg_price = sum(cost_values) / costed_usage if has_cost and costed_usage > 0 else None
     top = max(u + s for u, s in zip(usage_values, stacked_values))
     if avg_price:

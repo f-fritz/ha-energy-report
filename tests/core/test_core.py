@@ -1,12 +1,12 @@
 """Tests for the HA-independent report core, using the sample export."""
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
-from energy_report_core.aggregate import build_report
+from energy_report_core.aggregate import build_categories, build_report
 from energy_report_core.flows import add_calculated_flows, split_flows
 from energy_report_core.parser import load_readings
 from energy_report_core import render
@@ -124,6 +124,28 @@ def test_cost_axis_tracks_average_price(demo_report):
     tops = [float(y) for y in re.findall(r'<path d="M[\d.]+,[\d.]+V[\d.]+Q[\d.]+,([\d.]+)', svg)]
     dots = [float(y) for y in re.findall(r'<circle cx="[\d.]+" cy="([\d.]+)"', svg)]
     assert dots == pytest.approx(tops, abs=0.1)
+
+
+def test_average_price_ignores_usage_from_before_cost_tracking():
+    """Cost tracking that starts mid-March at a flat price: the average is that
+    price, and later months' dots sit on their columns."""
+    days = [date(2026, 2, 1) + timedelta(days=i) for i in range(333)]  # Feb 1 - Dec 30
+    usage = {d: 5.0 + d.month for d in days}
+    daily = {
+        "gas_consumption": usage,
+        "gas_consumption_cost": {d: u * 1.3 for d, u in usage.items() if d >= date(2026, 3, 25)},
+    }
+    gas = next(
+        c for c in build_categories(daily, date(2026, 1, 1), date(2026, 12, 31), gas_kwh_per_m3=10.0) if c.key == "gas"
+    )
+    assert gas.price_per_unit == pytest.approx(1.3)
+    assert gas.extra["price_per_kwh"] == pytest.approx(0.13)
+
+    svg = str(daily_usage_cost_chart(gas.months, unit="m³", decimals=1, currency="EUR", color="#000", monthly=True))
+    tops = [float(y) for y in re.findall(r'<path d="M[\d.]+,[\d.]+V[\d.]+Q[\d.]+,([\d.]+)', svg)]  # Feb-Dec
+    dots = [float(y) for y in re.findall(r'<circle cx="[\d.]+" cy="([\d.]+)"', svg)]  # Mar-Dec
+    assert dots[1:] == pytest.approx(tops[2:], abs=0.1)
+    assert dots[0] > tops[1] + 5  # March: only a week of it has a cost
 
 
 @pytest.mark.parametrize(

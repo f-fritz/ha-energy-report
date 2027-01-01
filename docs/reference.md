@@ -152,7 +152,10 @@ configured under **Settings → Dashboards → Energy**. No CSV export is needed
 - **Daily charts:** the cost axis is the usage axis times the period's
   average price. So a day's cost dot sits on top of its column at the
   average price (always, with a fixed price), above it on pricier days and
-  below it on cheaper ones. On the electricity page, solar production is
+  below it on cheaper ones. The average price only counts usage that has a
+  cost, so usage from before cost tracking started doesn't lower it. In a
+  yearly report, the month it started in has its dot below the column, as
+  only part of that month has a cost. On the electricity page, solar production is
   stacked on top of grid import; the cost belongs to the grid part, as only
   grid import is billed.
 - **Devices:** the top 10 individual devices by consumption, with their
